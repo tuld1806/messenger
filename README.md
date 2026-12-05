@@ -23,6 +23,8 @@
 - **Authentication:** JSON Web Token (`jsonwebtoken`), `bcryptjs`
 - **Documentation:** Swagger UI Express, Swagger JSDoc
 - **Testing:** Jest, Supertest
+- **Hạ tầng:** Docker Compose, Redis (BullMQ), MinIO (S3)
+- **Resilience:** `express-rate-limit`, `opossum` (Circuit Breaker)
 - **Development Tools:** Nodemon, Dotenv
 
 ---
@@ -52,64 +54,133 @@ messenger/
 
 ## Cài đặt & Khởi chạy
 
-### 1. Phụ thuộc (Prerequisites)
+### 1. Yêu cầu
 
-- **Node.js** (Phiên bản 18 trở lên)
-- **MySQL / MariaDB** đã được cài đặt và khởi chạy.
+- **Node.js** 18 trở lên
+- **Docker Desktop** (để chạy MariaDB, Redis, MinIO bằng một lệnh)
 
-### 2. Cài đặt các gói phụ thuộc
+### 2. Bật hạ tầng dev (MariaDB + Redis + MinIO)
+
+```bash
+docker compose -f docker-compose.dev.yml up -d
+```
+
+Kiểm tra cả 3 container đều `healthy`:
+
+```bash
+docker compose -f docker-compose.dev.yml ps
+```
+
+Nếu máy đã có MySQL/Redis khác chiếm cổng, đổi cổng bằng biến môi trường, ví dụ MariaDB sang 3307:
+
+```bash
+MARIADB_PORT=3307 docker compose -f docker-compose.dev.yml up -d
+```
+
+(khi đó sửa `DATABASE_URL` trong `.env` thành cổng 3307). Các biến đổi cổng khác: `REDIS_PORT`, `MINIO_API_PORT`, `MINIO_CONSOLE_PORT`.
+
+> **Lưu ý MinIO:** image chính thức `minio/minio` đã bị gỡ khỏi Docker Hub nên lệnh pull sẽ báo `pull access denied`. Nhóm cần chốt một image thay thế trước khi chạy MinIO.
+
+Dừng hạ tầng: `docker compose -f docker-compose.dev.yml down` (thêm `-v` để xoá sạch dữ liệu).
+
+### 3. Cài thư viện
 
 ```bash
 npm install
 ```
 
-### 3. Cấu hình biến môi trường (`.env`)
+### 4. Cấu hình `.env`
 
-Tạo hoặc chỉnh sửa file `.env` tại thư mục gốc của dự án:
+Sao chép `.env.example` thành `.env` rồi điền giá trị. Với cấu hình mặc định của `docker-compose.dev.yml`:
 
 ```env
 PORT=3000
-DATABASE_URL="mysql://root:password@localhost:3306/messenger_db?allowPublicKeyRetrieval=true"
-JWT_SECRET="your_jwt_secret_key"
+DATABASE_URL="mysql://root:root@localhost:3306/messenger_db"
+JWT_SECRET="doi_thanh_chuoi_bi_mat"
+MINIO_ROOT_USER="minioadmin"
+MINIO_ROOT_PASSWORD="minioadmin"
+REDIS_HOST="127.0.0.1"
+REDIS_PORT=6379
 ```
 
-### 4. Khởi tạo Cơ sở dữ liệu (Database Migration & Seed)
-
-Đẩy schema vào cơ sở dữ liệu và tạo dữ liệu mẫu:
+### 5. Tạo bảng và dữ liệu mẫu
 
 ```bash
-# Đẩy schema lên database
-npm run db:push
-
-# Tạo dữ liệu mẫu (Seed)
+npx prisma migrate deploy
 npm run seed
 ```
 
-### 5. Khởi chạy ứng dụng
+### 6. Chạy ứng dụng
 
-- **Chế độ phát triển (Development):**
-  ```bash
-  npm run dev
-  ```
+Mở 2 terminal:
 
-- **Chế độ sản xuất (Production):**
-  ```bash
-  npm start
-  ```
+```bash
+npm run dev      # Web server + Socket.IO
+```
 
-Sau khi khởi chạy thành công, truy cập:
-- **Web Client:** [http://localhost:3000](http://localhost:3000)
-- **Tài liệu Swagger API:** [http://localhost:3000/api-docs](http://localhost:3000/api-docs)
+```bash
+npm run worker   # Worker rút tin nhắn từ hàng đợi để ghi vào DB
+```
+
+Sau khi chạy:
+
+| Dịch vụ | Địa chỉ |
+| :--- | :--- |
+| Web Client | http://localhost:3000 |
+| Swagger API | http://localhost:3000/api-docs |
+| Health check | http://localhost:3000/api/health |
+| MinIO Console | http://localhost:9001 (minioadmin / minioadmin) |
+| MariaDB | localhost:3306 (root / root) |
+| Redis | localhost:6379 |
+
+### Tài khoản test
+
+Tạo bởi `npm run seed`, mật khẩu đều là `123456`:
+
+| Tài khoản | Tên hiển thị |
+| :--- | :--- |
+| `tuandl` | Đỗ Tấn Tuấn |
+| `minhth` | Trần Hoàng Minh |
+| `lanhuong` | Nguyễn Lan Hương |
+
+Trên trang đăng nhập có sẵn nút đăng nhập nhanh cho 3 tài khoản này.
+
+---
+
+## Rate Limiting & Circuit Breaker
+
+**Rate Limiting**
+
+- Đăng nhập: mỗi IP sai tối đa 5 lần trong 15 phút, lần thứ 6 nhận lỗi 429. Đăng nhập đúng không bị tính. Chỉnh bằng `LOGIN_RATE_LIMIT_MAX`, `LOGIN_RATE_LIMIT_WINDOW_MS`.
+- Gửi tin nhắn qua Socket: mỗi kết nối tối đa 5 tin/giây. Tin vượt mức bị bỏ, người gửi thấy cảnh báo "Bạn đang gửi tin nhắn quá nhanh, vui lòng chờ 1 giây".
+- Khi chạy sau Nginx, đặt `TRUST_PROXY=1` để server lấy đúng IP người dùng, nếu không mọi người sẽ bị tính chung một IP.
+
+**Circuit Breaker** (thư viện `opossum`)
+
+Khi người nhận đang offline, server gửi push notification qua một dịch vụ giả lập. Dịch vụ này được bọc bởi Circuit Breaker: nếu từ 50% lời gọi trở lên bị lỗi hoặc quá 2 giây (tối thiểu 5 lời gọi), mạch chuyển sang OPEN và ngừng gọi trong 10 giây, nên chat vẫn chạy nhanh dù dịch vụ thông báo bị sập.
+
+Demo (cần token đăng nhập, chỉ bật khi `NODE_ENV` khác `production`):
+
+```bash
+# 1. Cho dịch vụ thông báo lỗi 100%
+curl -X POST localhost:3000/api/health/circuit-breaker/simulate -H "Authorization: Bearer <token>" -H "Content-Type: application/json" -d "{\"failureRate\":1}"
+# 2. Bắn 10 thông báo thử, xem mạch chuyển từ CLOSED sang OPEN
+curl -X POST localhost:3000/api/health/circuit-breaker/fire -H "Authorization: Bearer <token>" -H "Content-Type: application/json" -d "{\"count\":10}"
+# 3. Xem trạng thái mạch
+curl localhost:3000/api/health/circuit-breaker -H "Authorization: Bearer <token>"
+```
+
+Các thao tác này cũng làm được trên Swagger (`/api-docs`, mục Health).
 
 ---
 
 ## Kiểm thử (Testing)
 
-Chạy các bài unit test tự động bằng Jest:
-
 ```bash
 npm test
 ```
+
+Chạy các unit test trong `tests/unit` (Rate Limiter, Circuit Breaker). Các kịch bản test MinIO và Queue nằm trong `tests/test-*.js`, chạy bằng `node tests/<tên file>`.
 
 ---
 
@@ -119,9 +190,16 @@ npm test
 | :--- | :--- | :--- | :---: |
 | **POST** | `/api/auth/register` | Đăng ký tài khoản mới | ❌ |
 | **POST** | `/api/auth/login` | Đăng nhập hệ thống | ❌ |
-| **GET** | `/api/users` | Lấy danh sách người dùng | ✅ |
-| **GET** | `/api/messages/:chatBoxId` | Lấy lịch sử tin nhắn trong cuộc trò chuyện | ✅ |
-| **POST** | `/api/messages` | Gửi tin nhắn mới qua HTTP API | ✅ |
+| **GET** | `/api/users/search?q=` | Tìm người dùng | ✅ |
+| **GET** | `/api/users/:id` | Xem thông tin một người dùng | ✅ |
+| **GET** | `/api/messages/conversations` | Danh sách cuộc trò chuyện | ✅ |
+| **POST** | `/api/messages/chatbox` | Tạo hoặc lấy phòng chat với một người | ✅ |
+| **GET** | `/api/messages/history/:chatBoxId` | Lấy lịch sử tin nhắn trong cuộc trò chuyện | ✅ |
+| **POST** | `/api/messages/send` | Gửi tin nhắn mới qua HTTP API | ✅ |
+| **POST** | `/api/media/presigned-url` | Xin link upload ảnh/video thẳng lên MinIO | ✅ |
+| **GET** | `/api/media/view-url` | Xin link xem ảnh/video | ✅ |
+| **GET** | `/api/health` | Kiểm tra server còn sống | ❌ |
+| **GET** | `/api/health/circuit-breaker` | Trạng thái Circuit Breaker | ✅ |
 
 *Xem chi tiết toàn bộ danh sách API và tham số tại giao diện `/api-docs`.*
 
