@@ -440,3 +440,105 @@ body {
 .send-btn:active {
   transform: scale(0.92);
 }
+
+/* ─────────── Gửi ảnh / video ─────────── */
+.attach-btn {
+  background: transparent;
+  border: 1px solid var(--panel-border);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s, border-color 0.15s;
+}
+.attach-btn:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); }
+.attach-btn:disabled, .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.attachment-preview {
+  display: flex;
+  gap: 8px;
+  padding: 10px 24px 0;
+  flex-wrap: wrap;
+}
+.preview-item {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--panel-border);
+  background: #1e293b;
+}
+.preview-item img, .preview-item video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.preview-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(15, 23, 42, 0.85);
+  color: #fff;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.message-bubble.has-media { padding: 6px; }
+.message-bubble.has-media .message-text { padding: 6px 10px 0; }
+.message-bubble.has-media .message-time { padding: 0 10px 4px; }
+.message-bubble.pending { opacity: 0.75; }
+.message-media { display: grid; gap: 4px; grid-template-columns: 1fr; }
+.message-media.count-2, .message-media.count-3, .message-media.count-4 { grid-template-columns: 1fr 1fr; }
+.media-link { display: block; }
+.media-item {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  max-height: 320px;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #0f172a;
+}
+.message-media.count-2 .media-item,
+.message-media.count-3 .media-item,
+.message-media.count-4 .media-item { height: 150px; }
+.media-missing { padding: 12px; font-size: 13px; opacity: 0.8; }
+
+/* ─────────── Thông báo nổi (toast) ─────────── */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translate(-50%, 20px);
+  max-width: min(90vw, 460px);
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: #1e293b;
+  border: 1px solid var(--panel-border);
+  color: var(--text-main);
+  font-size: 14px;
+  white-space: pre-line;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  z-index: 1000;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.warning { border-color: #f59e0b; background: #422006; color: #fde68a; }
+.toast.error { border-color: #ef4444; background: #450a0a; color: #fecaca; }
+
+/* Giữ khung chat cố định trong màn hình, danh sách tin nhắn tự cuộn bên trong
+   (trước đây khi nhiều tin nhắn, khung chat giãn ra và đẩy lệch cả trang) */
+.app-container { overflow: hidden; }
+.chat-area { min-width: 0; min-height: 0; overflow: hidden; }
+#chatPanel { min-height: 0; }
+.messages-body { min-height: 0; }

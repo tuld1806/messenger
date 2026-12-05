@@ -93,6 +93,8 @@ function initApp() {
 
   document.getElementById('logoutBtn').addEventListener('click', logout);
   document.getElementById('sendBtn').addEventListener('click', sendMessage);
+  document.getElementById('attachBtn').addEventListener('click', () => document.getElementById('fileInput').click());
+  document.getElementById('fileInput').addEventListener('change', onFilesSelected);
   document.getElementById('messageInput').addEventListener('keypress', e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
   });
@@ -131,11 +133,30 @@ function connectSocket() {
     updateOnlineUI(userId, status);
   });
 
-  socket.on('receive_message', result => {
+  // receive_message: gửi tới cả phòng chat; message_persisted: Worker đã lưu xong vào DB.
+  // Hai sự kiện có thể tới cùng lúc, upsertMessage đảm bảo không hiện trùng.
+  const onIncomingMessage = result => {
+    if (!result || !result.message) return;
     if (result.chatBoxId === currentChatBoxId) {
-      appendMessage(result.message, false);
+      upsertMessage(result.message);
     }
     refreshConversationPreview(result);
+  };
+  socket.on('receive_message', onIncomingMessage);
+  socket.on('message_persisted', onIncomingMessage);
+
+  // Server chặn vì gửi quá 5 tin nhắn/giây (Rate Limiter)
+  socket.on('rate_limited', payload => {
+    showToast(payload?.message || 'Bạn đang gửi tin nhắn quá nhanh, vui lòng chờ 1 giây.', 'warning');
+  });
+
+  socket.on('disconnect', reason => {
+    if (reason !== 'io client disconnect') showToast('Mất kết nối tới máy chủ, đang kết nối lại…', 'warning', 5000);
+  });
+  socket.io.on('reconnect', () => {
+    showToast('Đã kết nối lại.', 'info', 2000);
+    if (currentChatBoxId) socket.emit('join_chat', { chatBoxId: currentChatBoxId });
+    loadConversations();
   });
 
   socket.on('conversation_updated', result => {
@@ -184,9 +205,11 @@ function convItemHTML(c) {
   const lastMsg = c.lastMessage;
   const isOnline = onlineUserIds.has(partner.id);
   const timeStr = lastMsg ? formatTime(lastMsg.createdAt) : '';
-  const preview = lastMsg
-    ? (lastMsg.sender?.id === me.id ? `Bạn: ${lastMsg.content}` : lastMsg.content)
-    : 'Bắt đầu trò chuyện';
+  const lastText = lastMsg
+    ? (lastMsg.content || (lastMsg.attachments?.length ? `[${lastMsg.attachments.length} tệp đính kèm]` : ''))
+    : '';
+  const isMine = lastMsg && (lastMsg.sender?.id === me.id || lastMsg.senderId === me.id);
+  const preview = lastMsg ? (isMine ? `Bạn: ${lastText}` : lastText) : 'Bắt đầu trò chuyện';
 
   return `
     <div class="conv-item" id="conv-${c.chatBoxId}"
@@ -258,35 +281,252 @@ function renderMessages(messages) {
   body.scrollTop = body.scrollHeight;
 }
 
-function appendMessage(msg, shouldScroll = true) {
-  const body = document.getElementById('messagesBody');
-  body.insertAdjacentHTML('beforeend', msgHTML(msg));
-  if (shouldScroll) body.scrollTop = body.scrollHeight;
+function msgKey(m) {
+  return m.clientMessageId || (m.id ? `id_${m.id}` : '');
 }
 
 function msgHTML(m) {
   const isSent = m.senderId === me.id || m.sender?.id === me.id;
+  const key = msgKey(m);
+  const pending = m.status === 'queued' || m.status === 'sending';
+  const attachments = Array.isArray(m.attachments) ? m.attachments : [];
+  const mediaHTML = attachments.length
+    ? `<div class="message-media count-${Math.min(attachments.length, 4)}">${attachments.map(attachmentHTML).join('')}</div>`
+    : '';
+  const textHTML = m.content ? `<div class="message-text">${escHtml(m.content)}</div>` : '';
+  const statusText = m.status === 'sending' ? 'Đang gửi…' : m.status === 'queued' ? 'Đã gửi · đang lưu' : '';
+
   return `
-    <div class="message-bubble ${isSent ? 'sent' : 'received'}">
-      ${escHtml(m.content)}
-      <div class="message-time">${formatTime(m.createdAt)}</div>
+    <div class="message-bubble ${isSent ? 'sent' : 'received'} ${pending ? 'pending' : ''} ${attachments.length ? 'has-media' : ''}"
+      data-msg-key="${escHtml(key)}">
+      ${mediaHTML}
+      ${textHTML}
+      <div class="message-time">${formatTime(m.createdAt)}${statusText ? ` · ${statusText}` : ''}</div>
     </div>`;
 }
 
+function attachmentHTML(a) {
+  const src = a.viewUrl || a.localUrl || '';
+  const name = escHtml(a.fileName || 'tệp đính kèm');
+  if (!src) return `<div class="media-missing">${name}</div>`;
+  if (String(a.mimeType || '').startsWith('video/')) {
+    return `<video class="media-item" src="${escHtml(src)}" controls preload="metadata"></video>`;
+  }
+  return `<a class="media-link" href="${escHtml(src)}" target="_blank" rel="noopener">
+      <img class="media-item" src="${escHtml(src)}" alt="${name}" loading="lazy" />
+    </a>`;
+}
+
+// Hiển thị hoặc cập nhật một tin nhắn (theo clientMessageId) để không bị trùng
+// khi vừa nhận callback vừa nhận receive_message từ server.
+function upsertMessage(msg, shouldScroll = true) {
+  const body = document.getElementById('messagesBody');
+  const key = msgKey(msg);
+  const existing = key ? body.querySelector(`[data-msg-key="${CSS.escape(key)}"]`) : null;
+
+  if (existing) {
+    // Giữ ảnh xem trước cục bộ nếu server chưa có link xem
+    const localByKey = {};
+    existing.querySelectorAll('img.media-item, video.media-item').forEach((el, i) => { localByKey[i] = el.src; });
+    if (Array.isArray(msg.attachments)) {
+      msg = { ...msg, attachments: msg.attachments.map((a, i) => (a.viewUrl ? a : { ...a, localUrl: localByKey[i] })) };
+    }
+    existing.outerHTML = msgHTML(msg);
+    return;
+  }
+
+  body.insertAdjacentHTML('beforeend', msgHTML(msg));
+  if (shouldScroll) body.scrollTop = body.scrollHeight;
+}
+
 // ─────────────────── SEND MESSAGE ───────────────────
-function sendMessage() {
+const MAX_FILES = 4;
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB, khớp với StorageService
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime'];
+let pendingFiles = []; // [{ file, localUrl }]
+let isSending = false;
+
+function newClientMessageId() {
+  const rand = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)).slice(0, 8);
+  return `msg_${Date.now()}_${rand}`;
+}
+
+function onFilesSelected(e) {
+  const files = Array.from(e.target.files || []);
+  e.target.value = ''; // cho phép chọn lại đúng file đó
+
+  const errors = [];
+  for (const file of files) {
+    if (pendingFiles.length >= MAX_FILES) {
+      errors.push(`Mỗi tin nhắn chỉ được gửi tối đa ${MAX_FILES} tệp.`);
+      break;
+    }
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      errors.push(`"${file.name}": chỉ gửi được ảnh (JPG, PNG, GIF, WEBP) hoặc video (MP4, WEBM, MOV).`);
+      continue;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      errors.push(`"${file.name}" quá lớn (${formatSize(file.size)}), tối đa 5MB mỗi tệp.`);
+      continue;
+    }
+    pendingFiles.push({ file, localUrl: URL.createObjectURL(file) });
+  }
+  if (errors.length) showToast(errors.join('\n'), 'error', 5000);
+  renderAttachmentPreview();
+}
+
+function removePendingFile(index) {
+  const [removed] = pendingFiles.splice(index, 1);
+  if (removed) URL.revokeObjectURL(removed.localUrl);
+  renderAttachmentPreview();
+}
+
+function clearPendingFiles({ revoke = true } = {}) {
+  if (revoke) pendingFiles.forEach(p => URL.revokeObjectURL(p.localUrl));
+  pendingFiles = [];
+  renderAttachmentPreview();
+}
+
+function renderAttachmentPreview() {
+  const box = document.getElementById('attachmentPreview');
+  if (!pendingFiles.length) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  box.style.display = 'flex';
+  box.innerHTML = pendingFiles.map((p, i) => `
+    <div class="preview-item" title="${escHtml(p.file.name)} · ${formatSize(p.file.size)}">
+      ${p.file.type.startsWith('video/')
+        ? `<video src="${p.localUrl}" muted></video>`
+        : `<img src="${p.localUrl}" alt="" />`}
+      <button type="button" class="preview-remove" data-index="${i}" title="Bỏ tệp này">×</button>
+    </div>`).join('');
+  box.querySelectorAll('.preview-remove').forEach(btn => {
+    btn.addEventListener('click', () => removePendingFile(parseInt(btn.dataset.index)));
+  });
+}
+
+// Bước 1: xin Pre-signed URL từ server. Bước 2: PUT thẳng file lên MinIO (không đi qua Node.js).
+async function uploadPendingFiles(chatBoxId, files) {
+  const res = await apiFetch('/api/media/presigned-url', {
+    method: 'POST',
+    body: JSON.stringify({
+      chatBoxId,
+      files: files.map((p, i) => ({ fileName: p.file.name, mimeType: p.file.type, fileSize: p.file.size, sortOrder: i })),
+    }),
+  });
+
+  const slots = res.data.files;
+  const invalid = slots.filter(s => !s.valid);
+  if (invalid.length) {
+    throw new Error(invalid.map(s => `${s.fileName}: ${s.error}`).join('\n'));
+  }
+
+  await Promise.all(slots.map(async slot => {
+    const { file } = files[slot.sortOrder];
+    const put = await fetch(slot.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': slot.mimeType },
+      body: file,
+    });
+    if (!put.ok) throw new Error(`Tải "${file.name}" lên kho lưu trữ thất bại (HTTP ${put.status}).`);
+  }));
+
+  return slots.map(s => ({
+    objectKey: s.objectKey,
+    fileName: s.fileName,
+    mimeType: s.mimeType,
+    fileSize: s.fileSize,
+    sortOrder: s.sortOrder,
+    localUrl: files[s.sortOrder].localUrl,
+  }));
+}
+
+async function sendMessage() {
   const input = document.getElementById('messageInput');
   const content = input.value.trim();
-  if (!content || !currentChatBoxId) return;
-  input.value = '';
+  if ((!content && !pendingFiles.length) || !currentChatBoxId || isSending) return;
 
-  // Send via Socket.IO for realtime broadcast
-  socket.emit('send_message', { chatBoxId: currentChatBoxId, content }, result => {
-    if (result.success) {
-      appendMessage(result.data.message);
+  const chatBoxId = currentChatBoxId;
+  const files = pendingFiles.slice();
+  const clientMessageId = newClientMessageId();
+  input.value = '';
+  socket.emit('stop_typing', { chatBoxId });
+
+  let attachments = [];
+  if (files.length) {
+    isSending = true;
+    setSendingState(true);
+    clearPendingFiles({ revoke: false });
+    upsertMessage({
+      clientMessageId, chatBoxId, senderId: me.id, content, status: 'sending',
+      createdAt: new Date().toISOString(),
+      attachments: files.map(p => ({ fileName: p.file.name, mimeType: p.file.type, localUrl: p.localUrl })),
+    });
+    try {
+      attachments = await uploadPendingFiles(chatBoxId, files);
+    } catch (err) {
+      removeMessage(clientMessageId);
+      pendingFiles = files; // trả lại tệp để người dùng thử lại
+      renderAttachmentPreview();
+      input.value = content;
+      showToast(err.message || 'Không gửi được tệp.', 'error');
+      isSending = false;
+      setSendingState(false);
+      return;
+    }
+  }
+
+  const payload = {
+    chatBoxId,
+    content,
+    clientMessageId,
+    attachments: attachments.map(({ localUrl, ...a }) => a),
+  };
+
+  socket.emit('send_message', payload, result => {
+    isSending = false;
+    setSendingState(false);
+
+    if (!result || !result.success) {
+      removeMessage(clientMessageId);
+      if (files.length) { pendingFiles = files; renderAttachmentPreview(); }
+      if (!input.value) input.value = content;
+      // Lỗi RATE_LIMITED đã được báo qua sự kiện 'rate_limited'
+      if (result?.code !== 'RATE_LIMITED') showToast(result?.message || 'Gửi tin nhắn thất bại.', 'error');
+      return;
+    }
+
+    const msg = result.data.message;
+    if (chatBoxId === currentChatBoxId) {
+      // Gắn ảnh xem trước cục bộ khi tin còn đang chờ Worker lưu
+      if (Array.isArray(msg.attachments)) {
+        msg.attachments = msg.attachments.map((a, i) => (a.viewUrl ? a : { ...a, localUrl: attachments[i]?.localUrl }));
+      }
+      upsertMessage(msg);
     }
   });
-  socket.emit('stop_typing', { chatBoxId: currentChatBoxId });
+}
+
+function removeMessage(key) {
+  const el = document.querySelector(`[data-msg-key="${CSS.escape(key)}"]`);
+  if (el) el.remove();
+}
+
+function setSendingState(sending) {
+  document.getElementById('sendBtn').disabled = sending;
+  document.getElementById('attachBtn').disabled = sending;
+}
+
+// ─────────────────── TOAST ───────────────────
+let toastTimer = null;
+function showToast(message, type = 'info', duration = 3500) {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.className = `toast show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = 'toast'; }, duration);
 }
 
 // ─────────────────── USER SEARCH ───────────────────
@@ -390,6 +630,12 @@ function formatTime(dateStr) {
 
 function escHtml(str) {
   return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 function debounce(fn, delay) {
