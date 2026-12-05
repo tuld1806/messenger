@@ -14,7 +14,7 @@ async function startServer() {
     console.log('[Database] Connect MySQL Messenger DB successfully!');
 
     const enableQueue = process.env.ENABLE_MESSAGE_QUEUE !== 'false';
-    const { app, messageService } = createApp({ enableQueue });
+    const { app, messageService, notifier } = createApp({ enableQueue });
     const server = http.createServer(app);
 
     // Initialize Socket.IO with CORS
@@ -25,7 +25,7 @@ async function startServer() {
       },
     });
 
-    initSocket(io, messageService);
+    initSocket(io, messageService, { notifier });
 
     server.listen(PORT, () => {
       console.log(`====================================================`);

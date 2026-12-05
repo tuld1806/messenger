@@ -6,7 +6,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_messenger_key';
 const onlineUsers = new Map();
 
 // Phat su kien sau khi tin nhan da duoc luu thanh cong vao Database
-function broadcastPersistedMessage(io, persistedResult) {
+function broadcastPersistedMessage(io, persistedResult, notifier = null) {
   if (!persistedResult || !persistedResult.chatBoxId) return;
 
   const roomName = `chat_${persistedResult.chatBoxId}`;
@@ -37,10 +37,31 @@ function broadcastPersistedMessage(io, persistedResult) {
     onlineUsers.get(recipientUid).forEach((recipientSocketId) => {
       io.to(recipientSocketId).emit('conversation_updated', persistedResult);
     });
+  } else if (recipientUid && notifier) {
+    // Người nhận đang offline: gửi push notification qua Circuit Breaker.
+    // Không await để dịch vụ thông báo chậm/sập cũng không làm chậm luồng chat.
+    notifier
+      .notify({
+        userId: recipientUid,
+        title: 'Tin nhắn mới',
+        body: buildNotificationBody(persistedResult.message),
+      })
+      .then((res) => {
+        if (!res.delivered) {
+          console.warn(`[Notification] Bỏ qua thông báo cho user ${recipientUid}: ${res.reason}`);
+        }
+      });
   }
 }
 
-function initSocket(io, messageService) {
+function buildNotificationBody(message) {
+  if (!message) return 'Bạn có tin nhắn mới';
+  if (message.content) return String(message.content).slice(0, 100);
+  const count = Array.isArray(message.attachments) ? message.attachments.length : 0;
+  return count ? `Đã gửi ${count} tệp đính kèm` : 'Bạn có tin nhắn mới';
+}
+
+function initSocket(io, messageService, { notifier = null } = {}) {
   let queueEventsWrapper = null;
 
   // Neu messageService co gan MessageQueue, lang nghe su kien completed tu MessageWorker
@@ -64,7 +85,7 @@ function initSocket(io, messageService) {
             ? await messageService.hydratePersistedResult(parsed)
             : parsed;
 
-        broadcastPersistedMessage(io, hydratedResult);
+        broadcastPersistedMessage(io, hydratedResult, notifier);
       } catch (err) {
         console.error('[Socket.IO] Loi xu ly su kien message_persisted tu Worker:', err.message);
       }
@@ -163,7 +184,7 @@ function initSocket(io, messageService) {
           }
         } else {
           // Truong hop khong dung Queue (luu truc tiep)
-          broadcastPersistedMessage(io, result);
+          broadcastPersistedMessage(io, result, notifier);
 
           if (typeof callback === 'function') {
             callback({ success: true, status: 'persisted', data: result });

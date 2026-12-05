@@ -30,12 +30,24 @@ const createAuthRouter = require('./api/routes/authRoutes');
 const createUserRouter = require('./api/routes/userRoutes');
 const createMessageRouter = require('./api/routes/messageRoutes');
 const createMediaRouter = require('./api/routes/mediaRoutes');
+const createHealthRouter = require('./api/routes/healthRoutes');
+
+// Resilience (Circuit Breaker)
+const NotificationService = require('./core/services/NotificationService');
+const ResilientNotifier = require('./core/services/ResilientNotifier');
 
 // Middlewares
 const errorMiddleware = require('./api/middlewares/errorMiddleware');
 
 function createApp(options = {}) {
   const app = express();
+
+  // Khi chạy sau Nginx/Load Balancer: tin header X-Forwarded-For để Rate Limiter
+  // nhận đúng IP người dùng thay vì IP của Nginx. Ví dụ TRUST_PROXY=1 (1 tầng proxy).
+  if (process.env.TRUST_PROXY) {
+    const raw = process.env.TRUST_PROXY;
+    app.set('trust proxy', /^\d+$/.test(raw) ? Number(raw) : raw === 'true' ? true : raw);
+  }
 
   // Core Middlewares
   app.use(cors());
@@ -49,6 +61,9 @@ function createApp(options = {}) {
   const messageRepo = new MessageRepository(dbClient);
 
   const storageService = options.storageService || new StorageService();
+
+  const notifier =
+    options.notifier || new ResilientNotifier(new NotificationService());
 
   const enableQueue =
     options.enableQueue !== undefined
@@ -88,6 +103,7 @@ function createApp(options = {}) {
   app.use('/api/users', createUserRouter(userController));
   app.use('/api/messages', createMessageRouter(messageController));
   app.use('/api/media', createMediaRouter(mediaController));
+  app.use('/api/health', createHealthRouter({ notifier }));
 
   // Serve Web Client (Static Assets)
   const publicPath = path.join(__dirname, '../public');
@@ -100,7 +116,7 @@ function createApp(options = {}) {
   // Global Error Handler
   app.use(errorMiddleware);
 
-  return { app, messageService, storageService, messageQueue };
+  return { app, messageService, storageService, messageQueue, notifier };
 }
 
 module.exports = createApp;
