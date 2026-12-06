@@ -1,0 +1,932 @@
+{
+  "generatedAt": "2026-12-06T06:57:35.838057+00:00",
+  "phase": 4,
+  "implementationStatus": "DONE",
+  "performanceBaselineStatus": "NOT RUN",
+  "scopeNote": "Load tooling and functional checks implemented; complete 50/100-user baseline has not been measured. User stopped the local matrix to prioritize commit/push and Kaggle.",
+  "tests": {
+    "npmTest": {
+      "status": "DONE",
+      "unit": {
+        "passed": 207,
+        "suites": 12
+      },
+      "integration": {
+        "passed": 241,
+        "suites": 9
+      },
+      "chromium": {
+        "passed": 6
+      },
+      "totalPassed": 454
+    },
+    "python": {
+      "status": "DONE",
+      "passed": 24
+    },
+    "logSha256": {
+      "phase4-npm-test.log": "9733bfb2bb0cb4a5d3718adcfc21ae592a690ff97dbe9f084b5345060e51482a",
+      "phase4-python-test.log": "d1ce59f5482c1bc68db01385a4ba0c05eaf0aac9a21266c87c9e09749c053401"
+    }
+  },
+  "smoke": [
+    {
+      "runId": "local-smoke3-read-api-3-r1",
+      "scenario": "read-api",
+      "users": 3,
+      "repetition": 1,
+      "status": "DONE",
+      "kind": "smoke",
+      "valid": true,
+      "baseline": false,
+      "parameters": {
+        "scenario": "read-api",
+        "users": 3,
+        "spawnRate": 5,
+        "warmupSeconds": 2,
+        "measureSeconds": 5,
+        "drainSeconds": 5,
+        "timeoutSeconds": 5,
+        "smoke": true
+      },
+      "measurementSeconds": 5.002357282000048,
+      "readyUsers": 3,
+      "source": {
+        "commit": "6c19026319cae2e9dad6ccf3de6e12283b306919",
+        "dirty": true,
+        "sourceChecksum": "52bffdcee4487e5001985928981843e2260350ddab0a65cda246520eea76479c",
+        "sourceChecksumAlgorithm": "sha256-path-bytes-v1"
+      },
+      "fixtureChecksum": "91b13ea78170a7408212b2bbf4cd54fee290a485c152dbb630d777f49b1844ba",
+      "versions": {
+        "node": "v24.23.0",
+        "prisma": "7.10.1",
+        "socketIo": "4.8.4",
+        "postgresql": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+        "python": "3.10.19",
+        "locust": "2.32.9",
+        "pythonSocketio": "5.12.1",
+        "pythonEngineio": "4.15.2",
+        "gevent": "26.9.0",
+        "websocketClient": "1.8.0"
+      },
+      "hardware": {
+        "platform": "linux",
+        "release": "6.18.58.1-microsoft-standard-WSL2",
+        "architecture": "x64",
+        "cpus": 12,
+        "ramBytes": 8173400064
+      },
+      "http": {
+        "requests": 14,
+        "failures": 0,
+        "rps": 2.8,
+        "latencyMs": {
+          "p50": 15,
+          "p95": 25,
+          "p99": 25,
+          "max": 24.921176000134437
+        }
+      },
+      "sends": {
+        "http": {
+          "attempts": 0,
+          "success": 0,
+          "error": 0,
+          "timeout": 0,
+          "indeterminate": 0,
+          "successfulSendsPerSecond": 0,
+          "latencyMs": {
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          }
+        },
+        "socket": {
+          "attempts": 0,
+          "success": 0,
+          "error": 0,
+          "timeout": 0,
+          "indeterminate": 0,
+          "successfulSendsPerSecond": 0,
+          "latencyMs": {
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          }
+        }
+      },
+      "delivery": {
+        "byTransport": {
+          "http": {
+            "expected": 0,
+            "timely": 0,
+            "missing": 0,
+            "late": 0,
+            "duplicate": 0,
+            "unique": 0,
+            "rate": null,
+            "indeterminateSends": 0,
+            "latencyMs": {
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "lateLatencyMs": {
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            }
+          },
+          "socket": {
+            "expected": 0,
+            "timely": 0,
+            "missing": 0,
+            "late": 0,
+            "duplicate": 0,
+            "unique": 0,
+            "rate": null,
+            "indeterminateSends": 0,
+            "latencyMs": {
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "lateLatencyMs": {
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            }
+          }
+        },
+        "unmatched": 0,
+        "unauthorized": 0,
+        "registryOverflow": 0
+      },
+      "connections": {
+        "disconnects": 0,
+        "reconnects": 0
+      },
+      "verification": {
+        "status": "DONE",
+        "valid": true,
+        "attempts": 0,
+        "successfulAttempts": 0,
+        "confirmedIds": 0,
+        "indeterminateAttempts": 0,
+        "fixtureMessages": 11000,
+        "databaseMessages": 11000,
+        "addedMessages": 0,
+        "uncorrelatedDatabaseMessages": 0
+      },
+      "cleanedAt": "2026-12-06T06:09:05.044Z",
+      "missingMetrics": [
+        "app CPU/RSS (see wrapper resources if available)",
+        "PostgreSQL CPU/RSS/connections/size",
+        "event-loop lag (base has no instrumentation)",
+        "app and PostgreSQL process RSS",
+        "upload file bytes",
+        "event-loop lag",
+        "transaction retry/deadlock counters (inspect application and PostgreSQL logs)"
+      ],
+      "rawArtifactDirectory": "artifacts/load/local-smoke3-read-api-3-r1",
+      "artifactSha256": {
+        "manifest.json": "8fb45c061d44e0a8febd082365cb95809785ad191b3b479f7237cc3b71d87960",
+        "phase-times.json": "42e388d2ab381c1fff7821ccef8487f6520b540d8f0c7a08841cf3207cb46fdb",
+        "fixture-summary.json": "9bcd2d3eebb578838370227104e086b6f7c595ec787b32bdb338771252b31316",
+        "locust-stats.csv": "5f0744937bebd91400aa29a96fb25d12956a8a85a69fcc36bffc1a5c582ed4d5",
+        "locust-history.csv": "a1c55646f5c9aaecfb0b569fbc29f83d5a0bbddb2c9bd1870f8482437d95e784",
+        "locust-failures.csv": "ecadae309edce3f98facc62c31013d2720c05029732a1bb3d8f288639ffc3736",
+        "locust-report.html": "795243841f3de65bc72f0446cc0a727ee338b58896cae9f770e17379833569b2",
+        "socket-summary.json": "bb793a671be6920dc1a141a18b0ba7cbf0cc4a7ff7248c44ab2316c3c0ac0bff",
+        "delivery-summary.json": "c2338c6a60e73865459eafc3c1bf06d5dfed906b995c5fd8e866544fc130fc24",
+        "delivery-samples.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "send-attempts.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "verification.json": "249f94e645d01abd528a2dffe4d3ca3c23af65a553570cc1c7ae70438c4c5d90",
+        "resources.csv": "bfa9c1bc8ab323ce3abf4d614d2698612cbdba11a7071fa25d414d10ad701370",
+        "app-db-resources.csv": "35d77e3a8d4e52ccb1e115e7f07de7066edf4839099e68e3a044639115b59a26",
+        "app.log": "054148136e0135d96dba1d33b4adaf9c6cb66a2730bf3dfa5cbe401ceffc61df",
+        "runner.log": "14c17c13849c33fed0415a3c866244aca0d9921fe8beb9971a3e8234773cafa3",
+        "report.json": "c83d3a94b40fe33494171269b2287de45c4d5e43f42591d85ba65fc5267f8198",
+        "runtime-versions.json": "74d5c0ca208414c91cddbfc03b07ec158195866168e25079eb62ab4793c82f78"
+      }
+    },
+    {
+      "runId": "local-smoke3-shared-rooms-chat-3-r1",
+      "scenario": "shared-rooms-chat",
+      "users": 3,
+      "repetition": 1,
+      "status": "DONE",
+      "kind": "smoke",
+      "valid": true,
+      "baseline": false,
+      "parameters": {
+        "scenario": "shared-rooms-chat",
+        "users": 3,
+        "spawnRate": 5,
+        "warmupSeconds": 2,
+        "measureSeconds": 5,
+        "drainSeconds": 5,
+        "timeoutSeconds": 5,
+        "smoke": true
+      },
+      "measurementSeconds": 5.00053944299998,
+      "readyUsers": 3,
+      "source": {
+        "commit": "6c19026319cae2e9dad6ccf3de6e12283b306919",
+        "dirty": true,
+        "sourceChecksum": "b8984e45c13c10068c5952b219aa47d338e6c94d1f838fb5c0e1fb5242a6ea4f",
+        "sourceChecksumAlgorithm": "sha256-path-bytes-v1"
+      },
+      "fixtureChecksum": "91b13ea78170a7408212b2bbf4cd54fee290a485c152dbb630d777f49b1844ba",
+      "versions": {
+        "node": "v24.23.0",
+        "prisma": "7.10.1",
+        "socketIo": "4.8.4",
+        "postgresql": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+        "python": "3.10.19",
+        "locust": "2.32.9",
+        "pythonSocketio": "5.12.1",
+        "pythonEngineio": "4.15.2",
+        "gevent": "26.9.0",
+        "websocketClient": "1.8.0"
+      },
+      "hardware": {
+        "platform": "linux",
+        "release": "6.18.58.1-microsoft-standard-WSL2",
+        "architecture": "x64",
+        "cpus": 12,
+        "ramBytes": 8173400064
+      },
+      "http": {
+        "requests": 5,
+        "failures": 0,
+        "rps": 1,
+        "latencyMs": {
+          "p50": 20,
+          "p95": 29,
+          "p99": 29,
+          "max": 29.007453999838617
+        }
+      },
+      "sends": {
+        "http": {
+          "attempts": 3,
+          "success": 3,
+          "error": 0,
+          "timeout": 0,
+          "indeterminate": 0,
+          "successfulSendsPerSecond": 0.6,
+          "latencyMs": {
+            "p50": 19.978579000053287,
+            "p95": 23.33154799998738,
+            "p99": 23.33154799998738,
+            "max": 23.33154799998738
+          }
+        },
+        "socket": {
+          "attempts": 11,
+          "success": 11,
+          "error": 0,
+          "timeout": 0,
+          "indeterminate": 0,
+          "successfulSendsPerSecond": 2.2,
+          "latencyMs": {
+            "p50": 25.75536499989539,
+            "p95": 37.50973400019575,
+            "p99": 37.50973400019575,
+            "max": 37.50973400019575
+          }
+        }
+      },
+      "delivery": {
+        "byTransport": {
+          "http": {
+            "expected": 6,
+            "timely": 6,
+            "missing": 0,
+            "late": 0,
+            "duplicate": 0,
+            "unique": 6,
+            "rate": 1,
+            "indeterminateSends": 0,
+            "latencyMs": {
+              "p50": 21.58336899992719,
+              "p95": 25.448508999943442,
+              "p99": 25.448508999943442,
+              "max": 25.448508999943442
+            },
+            "lateLatencyMs": {
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            }
+          },
+          "socket": {
+            "expected": 22,
+            "timely": 22,
+            "missing": 0,
+            "late": 0,
+            "duplicate": 0,
+            "unique": 22,
+            "rate": 1,
+            "indeterminateSends": 0,
+            "latencyMs": {
+              "p50": 25.54918199984968,
+              "p95": 37.208040000223264,
+              "p99": 47.24995400010812,
+              "max": 47.24995400010812
+            },
+            "lateLatencyMs": {
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            }
+          }
+        },
+        "unmatched": 0,
+        "unauthorized": 0,
+        "registryOverflow": 0
+      },
+      "connections": {
+        "attempts": 3,
+        "success": 3,
+        "disconnects": 0,
+        "reconnects": 0
+      },
+      "verification": {
+        "status": "DONE",
+        "valid": true,
+        "attempts": 17,
+        "successfulAttempts": 17,
+        "confirmedIds": 17,
+        "indeterminateAttempts": 0,
+        "fixtureMessages": 11000,
+        "databaseMessages": 11017,
+        "addedMessages": 17,
+        "uncorrelatedDatabaseMessages": 0
+      },
+      "cleanedAt": "2026-12-06T06:09:59.478Z",
+      "missingMetrics": [
+        "app CPU/RSS (see wrapper resources if available)",
+        "PostgreSQL CPU/RSS/connections/size",
+        "event-loop lag (base has no instrumentation)",
+        "app and PostgreSQL process RSS",
+        "upload file bytes",
+        "event-loop lag",
+        "transaction retry/deadlock counters (inspect application and PostgreSQL logs)"
+      ],
+      "rawArtifactDirectory": "artifacts/load/local-smoke3-shared-rooms-chat-3-r1",
+      "artifactSha256": {
+        "manifest.json": "2a6a0da1707d2800dbcfb35b76ef16368aec12fb9cef265dceab782a5b4dcce8",
+        "phase-times.json": "98d2403c5fa10b2c3f38813907c80c5856dbfac36de7f60a0b5d8c82580b9734",
+        "fixture-summary.json": "9bcd2d3eebb578838370227104e086b6f7c595ec787b32bdb338771252b31316",
+        "locust-stats.csv": "69e8129c2dfd7a00480f9a2d10c9bd13cf3ba425a851b7c9023cec9d7becb963",
+        "locust-history.csv": "936169c496c275b6b7d3bcb1733470039614c87ccc349ce37762bda5bf575d94",
+        "locust-failures.csv": "ecadae309edce3f98facc62c31013d2720c05029732a1bb3d8f288639ffc3736",
+        "locust-report.html": "61bcd307cf90618608ff48dac4165f64c253fa4ad46eb934984e834569a8a967",
+        "socket-summary.json": "a67cbef2013faa9772fa945357e675b8c492a968294abc524665f454900f3ee3",
+        "delivery-summary.json": "9bbb19f931e0845421d36ed9ae637dedf9a287b3c35f69f4948a286e2a85f9c6",
+        "delivery-samples.jsonl": "780709817952d2d110bf9a3516ccb91a5ad579e0dcaef9ccacc095a2fd03ffcd",
+        "send-attempts.jsonl": "6fe0eddde329701023d8ec034ac6b483e8ad1e296d0028511b03f4d0fc8a36f5",
+        "verification.json": "8b8455bc240bff23b5d8a809af8cd7b86953a4b5921c968f2db67a8e6dd989d6",
+        "resources.csv": "26a9339863a6b2f29c02e0716619080689af9e666b1f7d4eae1e6b90119e23dd",
+        "app-db-resources.csv": "5e353b0a97b61be50abd5e83d2578b02d395b2dde11388fd8d45726cb95b1f6a",
+        "app.log": "054148136e0135d96dba1d33b4adaf9c6cb66a2730bf3dfa5cbe401ceffc61df",
+        "runner.log": "ec0ed645cfe5c02190bc5b3c36186454965f5db5b5bfb1db51c20301541d652e",
+        "report.json": "f26ee362ce59da05202973574c34bb10cac40b96c517b42604685192332f8b02",
+        "runtime-versions.json": "74d5c0ca208414c91cddbfc03b07ec158195866168e25079eb62ab4793c82f78"
+      }
+    },
+    {
+      "runId": "local-smoke3-hot-room-chat-3-r1",
+      "scenario": "hot-room-chat",
+      "users": 3,
+      "repetition": 1,
+      "status": "DONE",
+      "kind": "smoke",
+      "valid": true,
+      "baseline": false,
+      "parameters": {
+        "scenario": "hot-room-chat",
+        "users": 3,
+        "spawnRate": 5,
+        "warmupSeconds": 2,
+        "measureSeconds": 5,
+        "drainSeconds": 5,
+        "timeoutSeconds": 5,
+        "smoke": true
+      },
+      "measurementSeconds": 5.002693245000046,
+      "readyUsers": 3,
+      "source": {
+        "commit": "6c19026319cae2e9dad6ccf3de6e12283b306919",
+        "dirty": true,
+        "sourceChecksum": "b8984e45c13c10068c5952b219aa47d338e6c94d1f838fb5c0e1fb5242a6ea4f",
+        "sourceChecksumAlgorithm": "sha256-path-bytes-v1"
+      },
+      "fixtureChecksum": "91b13ea78170a7408212b2bbf4cd54fee290a485c152dbb630d777f49b1844ba",
+      "versions": {
+        "node": "v24.23.0",
+        "prisma": "7.10.1",
+        "socketIo": "4.8.4",
+        "postgresql": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+        "python": "3.10.19",
+        "locust": "2.32.9",
+        "pythonSocketio": "5.12.1",
+        "pythonEngineio": "4.15.2",
+        "gevent": "26.9.0",
+        "websocketClient": "1.8.0"
+      },
+      "hardware": {
+        "platform": "linux",
+        "release": "6.18.58.1-microsoft-standard-WSL2",
+        "architecture": "x64",
+        "cpus": 12,
+        "ramBytes": 8173400064
+      },
+      "http": {
+        "requests": 5,
+        "failures": 0,
+        "rps": 1,
+        "latencyMs": {
+          "p50": 20,
+          "p95": 23,
+          "p99": 23,
+          "max": 23.220559999572288
+        }
+      },
+      "sends": {
+        "http": {
+          "attempts": 3,
+          "success": 3,
+          "error": 0,
+          "timeout": 0,
+          "indeterminate": 0,
+          "successfulSendsPerSecond": 0.6,
+          "latencyMs": {
+            "p50": 18.451332000040566,
+            "p95": 23.368692000076408,
+            "p99": 23.368692000076408,
+            "max": 23.368692000076408
+          }
+        },
+        "socket": {
+          "attempts": 9,
+          "success": 9,
+          "error": 0,
+          "timeout": 0,
+          "indeterminate": 0,
+          "successfulSendsPerSecond": 1.8,
+          "latencyMs": {
+            "p50": 19.255541999882553,
+            "p95": 24.469940000017232,
+            "p99": 24.469940000017232,
+            "max": 24.469940000017232
+          }
+        }
+      },
+      "delivery": {
+        "byTransport": {
+          "http": {
+            "expected": 6,
+            "timely": 6,
+            "missing": 0,
+            "late": 0,
+            "duplicate": 0,
+            "unique": 6,
+            "rate": 1,
+            "indeterminateSends": 0,
+            "latencyMs": {
+              "p50": 20.1776730000347,
+              "p95": 25.948624999728054,
+              "p99": 25.948624999728054,
+              "max": 25.948624999728054
+            },
+            "lateLatencyMs": {
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            }
+          },
+          "socket": {
+            "expected": 18,
+            "timely": 18,
+            "missing": 0,
+            "late": 0,
+            "duplicate": 0,
+            "unique": 18,
+            "rate": 1,
+            "indeterminateSends": 0,
+            "latencyMs": {
+              "p50": 20.43967999998131,
+              "p95": 24.91358399947785,
+              "p99": 24.91358399947785,
+              "max": 24.91358399947785
+            },
+            "lateLatencyMs": {
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            }
+          }
+        },
+        "unmatched": 0,
+        "unauthorized": 0,
+        "registryOverflow": 0
+      },
+      "connections": {
+        "attempts": 3,
+        "success": 3,
+        "disconnects": 0,
+        "reconnects": 0
+      },
+      "verification": {
+        "status": "DONE",
+        "valid": true,
+        "attempts": 15,
+        "successfulAttempts": 15,
+        "confirmedIds": 15,
+        "indeterminateAttempts": 0,
+        "fixtureMessages": 11000,
+        "databaseMessages": 11015,
+        "addedMessages": 15,
+        "uncorrelatedDatabaseMessages": 0
+      },
+      "cleanedAt": "2026-12-06T06:10:50.769Z",
+      "missingMetrics": [
+        "app CPU/RSS (see wrapper resources if available)",
+        "PostgreSQL CPU/RSS/connections/size",
+        "event-loop lag (base has no instrumentation)",
+        "app and PostgreSQL process RSS",
+        "upload file bytes",
+        "event-loop lag",
+        "transaction retry/deadlock counters (inspect application and PostgreSQL logs)"
+      ],
+      "rawArtifactDirectory": "artifacts/load/local-smoke3-hot-room-chat-3-r1",
+      "artifactSha256": {
+        "manifest.json": "bc0be1d83ab140c677a0fe74b38f60046d2420b77518d26eb1c1c155d35b63a6",
+        "phase-times.json": "05e1f54ed4c375e39818528c9f8714b9d5d5d2eae4a838c810e65071846f459b",
+        "fixture-summary.json": "9bcd2d3eebb578838370227104e086b6f7c595ec787b32bdb338771252b31316",
+        "locust-stats.csv": "571f5d8be9013352c216c98735c5c0877cf48b27dfb6c96e6503381e7cd13a47",
+        "locust-history.csv": "b100348f105c697fa358896da61ef554cf1c7aafe242954777781478a88ce153",
+        "locust-failures.csv": "ecadae309edce3f98facc62c31013d2720c05029732a1bb3d8f288639ffc3736",
+        "locust-report.html": "2aa0295335226904040c31933ad50655e348b578adef2a2fd8328d9cd59a9146",
+        "socket-summary.json": "11be0540fbe2e1420b0cbf20d4e4029875bbd8b7ee57d37072173e2505511959",
+        "delivery-summary.json": "3e01e5fd13d4586216dfff7f68ea6a9f1d10115fbf744e56e160207652fbdf4c",
+        "delivery-samples.jsonl": "969b078c2dcbc8330ca7cd9b0554c06980394ee15d3a143eba4569cb1c2a7adc",
+        "send-attempts.jsonl": "ebeb20e7c455156e160aa8cd1ed84bac31447dc35d772c5332fae63299213a25",
+        "verification.json": "8e45d2388df1366c36aef72bf04a4696fef6e1a52edaa481ca02533b7e0eeea2",
+        "resources.csv": "b950f98a7b36ee188a1269411d6a19a373dee267f7c711de094b8f43a1a76f61",
+        "app-db-resources.csv": "b5c3d4b3b884f58a9dec01382cdfb249e45d6ce7fe356d190d43666cfb20c94a",
+        "app.log": "054148136e0135d96dba1d33b4adaf9c6cb66a2730bf3dfa5cbe401ceffc61df",
+        "runner.log": "517497880e0064a0b2268ad999af0e1a94b61c3e042bf9b63288f5e08195c7e8",
+        "report.json": "cf8fbbccd5f6389dd3d8dbbe56bdb0754e37120c998854b1a4307981d6e7e258",
+        "runtime-versions.json": "74d5c0ca208414c91cddbfc03b07ec158195866168e25079eb62ab4793c82f78"
+      }
+    }
+  ],
+  "localBaseline": [
+    {
+      "runId": "local-baseline1-read-api-50-r1",
+      "scenario": "read-api",
+      "users": 50,
+      "repetition": 1,
+      "status": "FAILED",
+      "rawRunnerReason": "run failed (1).",
+      "reason": "User requested stopping local baseline and prioritizing commit/push followed by Kaggle execution.",
+      "valid": false,
+      "performanceConclusion": null,
+      "cleanedAt": "2026-12-06T06:54:34.504Z",
+      "artifactSha256": {
+        "manifest.json": "3871b1365862d0a3ff8ad4e3389f8de70ab49f4b865e53c8699c91980807fb5d",
+        "fixture-summary.json": "9bcd2d3eebb578838370227104e086b6f7c595ec787b32bdb338771252b31316",
+        "locust-history.csv": "a0168fb60218cbb47895f008f64956fb8f96f02de4d21adb66ff72cbf704302a",
+        "delivery-samples.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "send-attempts.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "resources.csv": "3093e2474d44a76facdd03c228524a1574fc0bbb328202b73912ff559b11c27f",
+        "app-db-resources.csv": "c7975fd91ba762314c48b2501f075dc54509fa3f7ce89c8f9e761e655060f5de",
+        "app.log": "054148136e0135d96dba1d33b4adaf9c6cb66a2730bf3dfa5cbe401ceffc61df",
+        "runner.log": "97d94dc8fb848ba22afaceda0030f2823df16e01a22eececcb87a0dcc65497ad",
+        "report.json": "0bb5e592dc057698799a3c468e01aced134aa45cb241d150cce1c0f2dea23a04"
+      }
+    },
+    {
+      "runId": "local-baseline1-read-api-50-r2",
+      "scenario": "read-api",
+      "users": 50,
+      "repetition": 2,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-read-api-50-r3",
+      "scenario": "read-api",
+      "users": 50,
+      "repetition": 3,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-read-api-100-r1",
+      "scenario": "read-api",
+      "users": 100,
+      "repetition": 1,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-read-api-100-r2",
+      "scenario": "read-api",
+      "users": 100,
+      "repetition": 2,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-read-api-100-r3",
+      "scenario": "read-api",
+      "users": 100,
+      "repetition": 3,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-shared-rooms-chat-50-r1",
+      "scenario": "shared-rooms-chat",
+      "users": 50,
+      "repetition": 1,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-shared-rooms-chat-50-r2",
+      "scenario": "shared-rooms-chat",
+      "users": 50,
+      "repetition": 2,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-shared-rooms-chat-50-r3",
+      "scenario": "shared-rooms-chat",
+      "users": 50,
+      "repetition": 3,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-shared-rooms-chat-100-r1",
+      "scenario": "shared-rooms-chat",
+      "users": 100,
+      "repetition": 1,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-shared-rooms-chat-100-r2",
+      "scenario": "shared-rooms-chat",
+      "users": 100,
+      "repetition": 2,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-shared-rooms-chat-100-r3",
+      "scenario": "shared-rooms-chat",
+      "users": 100,
+      "repetition": 3,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-hot-room-chat-50-r1",
+      "scenario": "hot-room-chat",
+      "users": 50,
+      "repetition": 1,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-hot-room-chat-50-r2",
+      "scenario": "hot-room-chat",
+      "users": 50,
+      "repetition": 2,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-hot-room-chat-50-r3",
+      "scenario": "hot-room-chat",
+      "users": 50,
+      "repetition": 3,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-hot-room-chat-100-r1",
+      "scenario": "hot-room-chat",
+      "users": 100,
+      "repetition": 1,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-hot-room-chat-100-r2",
+      "scenario": "hot-room-chat",
+      "users": 100,
+      "repetition": 2,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    },
+    {
+      "runId": "local-baseline1-hot-room-chat-100-r3",
+      "scenario": "hot-room-chat",
+      "users": 100,
+      "repetition": 3,
+      "status": "NOT RUN",
+      "reason": "Local baseline deferred by user; no measurements published."
+    }
+  ],
+  "kaggleBaseline": [
+    {
+      "environment": "kaggle",
+      "scenario": "read-api",
+      "users": 50,
+      "repetition": 1,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "read-api",
+      "users": 50,
+      "repetition": 2,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "read-api",
+      "users": 50,
+      "repetition": 3,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "read-api",
+      "users": 100,
+      "repetition": 1,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "read-api",
+      "users": 100,
+      "repetition": 2,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "read-api",
+      "users": 100,
+      "repetition": 3,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "shared-rooms-chat",
+      "users": 50,
+      "repetition": 1,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "shared-rooms-chat",
+      "users": 50,
+      "repetition": 2,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "shared-rooms-chat",
+      "users": 50,
+      "repetition": 3,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "shared-rooms-chat",
+      "users": 100,
+      "repetition": 1,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "shared-rooms-chat",
+      "users": 100,
+      "repetition": 2,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "shared-rooms-chat",
+      "users": 100,
+      "repetition": 3,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "hot-room-chat",
+      "users": 50,
+      "repetition": 1,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "hot-room-chat",
+      "users": 50,
+      "repetition": 2,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "hot-room-chat",
+      "users": 50,
+      "repetition": 3,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "hot-room-chat",
+      "users": 100,
+      "repetition": 1,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "hot-room-chat",
+      "users": 100,
+      "repetition": 2,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    },
+    {
+      "environment": "kaggle",
+      "scenario": "hot-room-chat",
+      "users": 100,
+      "repetition": 3,
+      "status": "NOT RUN",
+      "reason": "Notebook has not been executed in a Kaggle runtime."
+    }
+  ],
+  "historicalRuns": [
+    {
+      "matrixId": "smoke1",
+      "status": "FAILED",
+      "cause": "Fixture/ownership guard configuration changed while tooling was still being refined.",
+      "resolution": "Guard configuration corrected; legacy owned resources cleaned; subsequent smoke3 completed.",
+      "rawArtifacts": "artifacts/load/matrix-smoke1.json"
+    },
+    {
+      "matrixId": "smoke2",
+      "status": "FAILED",
+      "cause": "Shared chat persistence verification detected a payload hash mismatch caused by trailing whitespace trimmed by production validation.",
+      "resolution": "128-code-point payload now survives trim and successful DTOs must echo exact content; smoke3 shared/hot persisted all confirmed messages.",
+      "rawArtifacts": "artifacts/load/matrix-smoke2.json"
+    }
+  ],
+  "notes": [
+    "Raw artifacts are retained locally under ignored artifacts/load; this committed file contains selected metrics and SHA-256 hashes only. Private runtime/configuration files are excluded.",
+    "Read-api smoke3 source checksum predates final correlation counter fixes. Shared and hot chat smoke3 ran with source checksum b8984e45c13c10068c5952b219aa47d338e6c94d1f838fb5c0e1fb5242a6ea4f. Per-run source checksums above are authoritative.",
+    "Smoke uses 3 users, 2-second warm-up, 5-second measurement and 5-second drain; it cannot substitute for the planned 50/100-user, 60/180/10-second matrix.",
+    "Rates use the configured measurement duration. HTTP, HTTP send, socket ack and peer deliveries remain separate. No performance SLO has been agreed.",
+    "UTC wall clock changed during local execution; phase durations and latencies use the monotonic clock.",
+    "Local app, database and generator share host resources. Docker cgroup memory is not process RSS. Missing instrumentation is listed per run.",
+    "Kaggle notebook must clone https://github.com/tuld1806/messenger.git at an explicit pushed commit. No Kaggle measurements have been fabricated."
+  ]
+}

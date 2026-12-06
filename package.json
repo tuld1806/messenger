@@ -11,8 +11,14 @@
     "seed": "node prisma/seed.js",
     "test:unit": "jest --runInBand tests/unit",
     "test:integration": "jest --runInBand tests/integration",
-    "test": "npm run test:unit && npm run test:integration",
-    "test:e2e": "playwright test"
+    "test": "npm run test:unit && npm run test:integration && npm run test:e2e",
+    "test:e2e": "playwright test",
+    "load:prepare": "node load/scripts/cli.js prepare",
+    "load:run": "node load/scripts/cli.js run",
+    "load:verify": "node load/scripts/cli.js verify",
+    "load:report": "node load/scripts/cli.js report",
+    "load:cleanup": "node load/scripts/cli.js cleanup",
+    "load:matrix": "node load/scripts/matrix.js"
   },
   "jest": {
     "testEnvironment": "node",

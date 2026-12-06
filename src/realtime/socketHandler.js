@@ -88,7 +88,9 @@ function socketHandler({io, authService, messageService, realtimeDispatcher, clo
     }
     })();
   });
-  return {close() { closing = true; for (const socket of io.sockets.sockets.values()) socket.disconnect(true); }};
+  // io.close() closes namespaces and discards Engine.IO transports. Disconnecting
+  // each socket first leaves polling's graceful-close timer alive for 30 seconds.
+  return {close() { closing = true; }};
 }
 
 module.exports = socketHandler;

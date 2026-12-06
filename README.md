@@ -1,8 +1,8 @@
 # Messenger — base Node.js
 
-Base đã triển khai giai đoạn 1–3 với **Node.js 24.23.0 / Express 5.2.1 / Prisma 7.10.1 / PostgreSQL 16**, tài khoản, session lưu database và hồ sơ người dùng. Schema có đủ tám bảng theo `ktpm-chatroom`.
+Base gồm bốn giai đoạn refactor với **Node.js 24.23.0 / Express 5.2.1 / Prisma 7.10.1 / PostgreSQL 16**, tài khoản, session lưu database và hồ sơ người dùng. Schema có đủ tám bảng theo `ktpm-chatroom`.
 
-Phòng public/private, invite, moderation và permissions được nối với nhắn tin HTTP/Socket.IO, file/avatar trên filesystem và giao diện HTML/CSS/JS modules phong cách Discord. Mở `/` để sử dụng hoặc `/api-docs` để thử API. Kiểm thử tải Locust thuộc giai đoạn 4, chưa chạy ở giai đoạn này.
+Phòng public/private, invite, moderation và permissions được nối với nhắn tin HTTP/Socket.IO, file/avatar trên filesystem và giao diện HTML/CSS/JS modules phong cách Discord. Mở `/` để sử dụng hoặc `/api-docs` để thử API. Bộ kiểm thử tải Locust và notebook Kaggle được hướng dẫn trong [load/README.md](load/README.md); trạng thái từng lượt được ghi trong báo cáo giai đoạn 4.
 
 Lộ trình và tên chuẩn: [docs/refactor](docs/refactor/00_TU_KHOA_VA_QUY_TAC.md). Các tài liệu cloud ngoài thư mục này là cải tiến về sau. Không chuyển dữ liệu hoặc áp migration mới lên MySQL cũ.
 
@@ -136,7 +136,7 @@ TEST_UPLOAD_ROOT='./.test-storage/phase3' \
 npm run test:integration
 ```
 
-Integration tests bắt buộc `TEST_DATABASE_URL` có tên database kết thúc `_test`, `TEST_UPLOAD_ROOT` riêng, và chỉ reset dữ liệu trong database đó. Helper tự áp migration; không dùng `.env` làm URL test dự phòng. Bộ test dùng PostgreSQL thật cho constraints, rollback và cạnh tranh transaction. `npm test` chạy cả unit và integration, do đó cũng cần hai biến test.
+Integration tests bắt buộc `TEST_DATABASE_URL` có tên database kết thúc `_test`, `TEST_UPLOAD_ROOT` riêng, và chỉ reset dữ liệu trong database đó. Helper tự áp migration; không dùng `.env` làm URL test dự phòng. Bộ test dùng PostgreSQL thật cho constraints, rollback và cạnh tranh transaction. `npm test` chạy tuần tự unit, integration và Chromium E2E, dừng khi một bộ lỗi; do đó cần hai biến test và Chromium đã cài. Server E2E dùng cùng DB test sau khi integration kết thúc.
 
 Browser tests dùng database `_test` riêng với server test cổng 3103; helper áp migration và reset đúng database chỉ định:
 
@@ -162,5 +162,14 @@ src/core/                  Service, repository, validation, DTO, transaction
 prisma/                    Schema PostgreSQL, migration, seed
 src/realtime/              Socket.IO adapter và audience dispatcher
 public/                    HTML/CSS/JS modules
-tests/                     Unit + PostgreSQL integration + Playwright
+tests/                     Unit + PostgreSQL integration/system + Playwright
+load/                      Locust, script cô lập dữ liệu thử và notebook Kaggle
 ```
+
+## Kiểm thử tải và giới hạn base
+
+Xem [hướng dẫn tải local/Kaggle](load/README.md) và [báo cáo giai đoạn 4](docs/refactor/04_KIEM_THU_TAI_VA_BAN_GIAO.md#ket-qua-giai-doan-4). Dùng database hậu tố `_load`, role và file root riêng; runner không lấy `.env` development. Notebook clone `tuld1806/messenger` tại commit đã push được chỉ định rõ. Lượt Kaggle chưa thực thi được ghi `NOT RUN`; chưa có SLO hiệu năng.
+
+Backup gồm PostgreSQL (`pg_dump` với URL đích chỉ định) **và** toàn bộ `UPLOAD_ROOT`; giữ cùng thời điểm nhất quán bằng cách dừng mutation/app trong khi backup. Restore vào database/root mới, áp dụng đúng phiên bản schema rồi kiểm file/history trước khi sử dụng. Không dùng cleanup tải để reset development. Database thử có thể tạo mới bằng `createdb`, nhưng luôn chọn URL hậu tố `_test` hoặc `_load` đúng công cụ.
+
+Base dùng một app instance, broadcast trong process và filesystem cục bộ. URL attachment là công khai, kể cả file thuộc phòng private. Socket.IO chưa có durable replay hoặc cam kết exactly-once; reconnect cần tải lại REST. Các phương án cloud ngoài `docs/refactor` vẫn là cải tiến về sau.

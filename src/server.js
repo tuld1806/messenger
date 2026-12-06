@@ -4,7 +4,7 @@ const {loadConfig} = require('./config/env');
 const {createDependencies} = require('./dependencies');
 const {createRealtime} = require('./realtime');
 
-async function startServer({env = process.env, config = loadConfig(env), dependencies, logger = console} = {}) {
+async function startServer({env = process.env, config = loadConfig(env), dependencies, logger = console, host} = {}) {
   const resolved = dependencies || createDependencies({config, logger});
   let server;
   let realtime;
@@ -42,7 +42,7 @@ async function startServer({env = process.env, config = loadConfig(env), depende
     realtime = createRealtime({server, config, ...resolved, logger});
     await new Promise((resolve, reject) => {
       server.once('error', reject);
-      server.listen(config.port, () => {
+      server.listen(config.port, host, () => {
         server.removeListener('error', reject);
         resolve();
       });

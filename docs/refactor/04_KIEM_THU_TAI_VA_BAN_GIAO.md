@@ -4,13 +4,13 @@
 
 Đọc [Bảng tra cứu và quy tắc](00_TU_KHOA_VA_QUY_TAC.md#quy-trinh-giai-doan) cùng các quy tắc bắt buộc trước khi viết code. Ở đầu giai đoạn 4, review và bổ sung/chốt trong bảng tra cứu các mục cần cho Locust, scenarios/CLI, fixtures, metrics và artifacts; ghi mapping giữa các tầng, tái sử dụng ID đã có và chỉ thêm ID khi thiếu. Chỉ chốt phần cần cho giai đoạn này.
 
-Giai đoạn 4 **chưa bắt đầu**, hiện mới viết tài liệu. Tên module và chi tiết chưa chốt là **DỰ KIẾN**, cần review và ghi vào bảng tra cứu khi mở giai đoạn. Quyết định nghiệp vụ, API và giá trị đã thống nhất vẫn phải giữ; chưa có hàng tra cứu không cho phép tự đổi yêu cầu.
+Giai đoạn 4 **đang triển khai**, đã đăng ký TERM-059–067 trước code. Bộ kiểm thử, runner Locust và notebook đã được hiện thực; trạng thái kiểm chứng ở [kết quả giai đoạn 4](#ket-qua-giai-doan-4). Quyết định nghiệp vụ, API và giá trị đã thống nhất vẫn phải giữ; chưa có hàng tra cứu không cho phép tự đổi yêu cầu.
 
 Trước khi đóng giai đoạn, đối chiếu implementation và kết quả kiểm thử với bảng tra cứu; cập nhật các mục liên quan và lịch sử thay đổi nếu tên, mapping hoặc hợp đồng đã đổi.
 
 ## 1. Phạm vi và trạng thái
 
-Tài liệu này là kế hoạch triển khai bước cuối của đợt refactor base. **Chưa có bộ kiểm thử mới, script Locust, notebook Node.js hoặc kết quả đo được tạo/chạy bởi tài liệu này.** Các tên file, script và lệnh bên dưới là hợp đồng đầu ra cần hiện thực, không phải thông báo rằng chúng đã tồn tại.
+Tài liệu này giữ hợp đồng nghiệm thu và ghi trạng thái triển khai bước cuối của đợt refactor base. Mã kiểm thử hệ thống, ba workload Locust, CLI chuẩn bị/chạy/hậu kiểm/báo cáo/dọn dữ liệu, Compose tải và notebook Node.js/PostgreSQL 16 đã tồn tại trong repository. Unit/integration/browser/Python tests và ba smoke tải local đã chạy thành công. Theo yêu cầu mới, dừng ma trận local để bàn giao commit/push cho người dùng chạy Kaggle: lượt local đầu đã hủy, 17 lượt còn lại `NOT RUN`; baseline local là tùy chọn. Kaggle chưa được thực thi, 18 lượt giữ `NOT RUN`. Giai đoạn giữ `DANG_THUC_HIEN` trong khi chờ kiểm chứng tải Kaggle.
 
 Đầu vào là kết quả của [bước 01](01_NEN_TANG_DATABASE_VA_XAC_THUC.md), [bước 02](02_PHONG_CHAT_VA_PHAN_QUYEN.md) và [bước 03](03_NHAN_TIN_REALTIME_VA_GIAO_DIEN.md). Hoàn tất kiểm thử unit/API của từng bước trước khi chạy bộ kiểm thử trong tài liệu này. Không đưa các phương án cải tiến cloud trong các tài liệu `docs` cũ vào tiêu chí nghiệm thu base.
 
@@ -18,21 +18,23 @@ Môi trường cần nghiệm thu: Node.js 24 với backend JavaScript CommonJS,
 
 HTTP dùng camelCase, thành công có dạng `{data: DTO | array | {}}`, lỗi có dạng `{error: {code, message}}`. Đăng nhập trả `{data: {sessionId, expiresAt, user}}`. Các route `/api/chatrooms/...` theo hợp đồng ở các bước trước. Bài thử phải kiểm tra DTO, không chỉ kiểm tra HTTP 200.
 
-## 2. Đầu ra cần có trong bước này
+## 2. Đầu ra đã hiện thực
 
-| Đường dẫn dự kiến | Trách nhiệm |
+| Đường dẫn | Trách nhiệm |
 | --- | --- |
-| `tests/e2e/` | Kiểm thử API + PostgreSQL + filesystem + Socket.IO thực; kiểm thử trình duyệt cho các luồng chính |
+| `tests/integration/system.test.js`, `tests/e2e/` | Kiểm thử lifecycle HTTP + PostgreSQL + filesystem + Socket.IO thực; kiểm thử trình duyệt cho các luồng chính |
 | `load/locustfile.py` | Ba lớp/kịch bản `ReadApiUser`, `SharedRoomsChatUser`, `HotRoomChatUser`; không tự tạo tài khoản/phòng trong tác vụ đo |
 | `load/socket_metrics.py` | Socket.IO client hợp tác với gevent, custom Locust request events, registry ghép message/event và số liệu delivery |
+| `load/runner.py`, `load/tests/` | Điều khiển phase, barrier, reset/drain và kiểm thử correlation/phase/metric |
 | `load/requirements.in`, `load/requirements.lock` | Dependency trực tiếp và toàn bộ version Python đã khóa sau khi kiểm tra tương thích |
-| `load/scripts/` | Chuẩn bị fixture, chạy từng lượt, kiểm tra hậu điều kiện, tổng hợp và dọn đúng dữ liệu thử |
+| `load/scripts/` | Chuẩn bị fixture, chạy từng lượt/ma trận, kiểm tra hậu điều kiện, lấy mẫu tài nguyên, tổng hợp và dọn đúng dữ liệu thử |
+| `load/compose.yaml`, `load/Dockerfile`, `load/localdbinit.sh` | Ba service tải cô lập và role load không có quyền superuser; app development dùng Compose ở gốc riêng |
 | `load/kaggle/` | Notebook hướng dẫn dựng Node.js + PostgreSQL 16 và chạy đúng script/dataset của local |
 | `load/README.md` | Thao tác local/Kaggle, biến môi trường, cấu trúc artifact và cách đọc số liệu |
 | `artifacts/load/` | Đầu ra từng lượt chạy; không đưa secret, session token hay file lớn vào Git |
 | `README.md`, `.env.example`, cấu hình Compose | Hướng dẫn cài mới, chạy, test, reset database thử và các giới hạn của base |
 
-Các script npm cần được hiện thực và ghi trong `package.json`:
+Các script npm đã có trong `package.json`:
 
 ```text
 npm run test:unit
@@ -44,6 +46,7 @@ npm run load:run -- <tham số>
 npm run load:verify -- <tham số>
 npm run load:report -- <tham số>
 npm run load:cleanup -- <tham số>
+npm run load:matrix -- <tham số>
 ```
 
 `npm test` chạy tổng hợp ba bộ `test:unit`, `test:integration`, `test:e2e`, dừng với exit code khác 0 nếu một bộ thất bại. Các script `load:*` là wrapper có kiểm tra tham số để local và Kaggle gọi cùng logic; chúng được phép gọi Python Locust đã cài trong virtual environment. Không cần viết lại runner riêng trong notebook.
@@ -151,7 +154,7 @@ Provenance cũng chưa đồng nhất: markdown ghi 2.228 requests cho 50 users,
 - Wrapper socket phát custom request events cho connect và ack, dùng monotonic timer, khai báo `request_type`, `name`, `response_time`, `response_length`, `exception` đúng Locust API. Receiver callback cập nhật registry/metric riêng. Kiểm tra bằng smoke test 2–3 clients trước khi nâng lên 50/100.
 - Baseline dùng một Locust process/worker trên cùng host với các client, với shared registry và cùng đồng hồ monotonic. Chưa dùng distributed workers. Nếu mở rộng sau này phải thiết kế aggregation/correlation và clock; không trừ timestamp từ hai máy khác nhau để báo latency.
 
-Tại thời điểm hiện thực phải đọc lại [Locust custom protocol](https://docs.locust.io/en/2.32.9/testing-other-systems.html), [Locust running configuration](https://docs.locust.io/en/2.32.9/configuration.html) và [python-socketio client](https://python-socketio.readthedocs.io/en/stable/client.html). Tài liệu này không khẳng định một bộ patch version Python chưa được cài thử đã tương thích.
+Nguồn API của runner: [Locust custom protocol](https://docs.locust.io/en/2.32.9/testing-other-systems.html), [Locust running configuration](https://docs.locust.io/en/2.32.9/configuration.html) và [python-socketio client](https://python-socketio.readthedocs.io/en/stable/client.html). Bộ dependency trong `requirements.lock` được cài với Python 3.10.19 của container baseline và kiểm tra bằng unit tests/smoke thực; notebook yêu cầu cùng patch. Tương thích Kaggle vẫn chờ thực thi notebook.
 
 ### 5.3. Dataset cố định
 
@@ -179,7 +182,7 @@ Mức tải 50/100 là **số user hoạt động đồng thời**, không phả
 
 ### 5.5. Lịch chạy mỗi lượt
 
-Chạy đủ `3 scenarios × 2 mức users × 3 lần lặp = 18 lượt` trên local; lặp cùng ma trận trên Kaggle nếu notebook môi trường đó được thực hiện. Không chạy đồng thời nhiều lượt trên cùng app/DB.
+Ma trận chuẩn là `3 scenarios × 2 mức users × 3 lần lặp = 18 lượt`. Theo yêu cầu mới của người dùng, baseline đầy đủ trên local là tùy chọn: đã dừng lượt local đầu và giữ các lượt còn lại `NOT RUN`, ưu tiên bàn giao source để chạy ma trận trên Kaggle. Ba smoke local vẫn là bằng chứng runner hoạt động, không thay thế số đo baseline. Không chạy đồng thời nhiều lượt trên cùng app/DB.
 
 1. Chuẩn bị DB/file root riêng và fixture; start app, chờ DB/HTTP readiness; lưu thời gian setup riêng.
 2. Ramp 5 users/giây: 50 users cần khoảng 10 giây, 100 users cần khoảng 20 giây. Đợi toàn bộ login/socket connect và handler sẵn sàng; kiểm tra active membership đã chuẩn bị cho đúng room. Client không gửi lệnh join Socket.IO room tùy ý: việc xác thực và audience do server quản lý. Ghi timeout readiness trong manifest.
@@ -237,39 +240,35 @@ HTTP send, socket ack và delivery phải khác tên/type trong thống kê; HTT
 
 Lưu CPU/RSS app, CPU/RSS load generator, CPU/RAM PostgreSQL, số kết nối DB, dung lượng database/file và event-loop lag nếu instrumentation base đã có. Nếu chưa có metric thì ghi thiếu, không tự dựng giá trị. Quan sát log exception, deadlock/retry và giới hạn connection pool. Cùng một host chạy app + DB + generator có tranh chấp tài nguyên; nếu generator bão hòa, kết quả không đủ để kết luận giới hạn của backend.
 
-## 7. Cách chạy local dự kiến
+## 7. Cách chạy local
 
-Compose base gồm đúng ba service cho quy trình tải: `db`, `app`, `locust`; `locust` có thể đặt trong profile `load`. Giao diện được phục vụ bởi app, không cần service frontend, Redis, MinIO, worker queue hoặc load balancer ở base này.
+Compose tải tại [`load/compose.yaml`](../../load/compose.yaml) gồm đúng ba service: `db`, `app`, `locust`. Compose development ở gốc vẫn gồm `db` và `app`; hai cấu hình có project/volume riêng. Giao diện được phục vụ bởi app, không cần thêm service frontend, Redis, MinIO, worker queue hoặc load balancer ở base này.
 
-Quy trình sau là hợp đồng cho cấu hình/script cần triển khai, **chưa thể coi là lệnh đã kiểm chứng trên repository hiện tại**:
+Thiết lập Node/Python và bốn biến `LOAD_*` theo [`load/README.md`](../../load/README.md) trước khi chạy. Ví dụ một lượt chuẩn:
 
 ```bash
-docker compose up -d db
-npm run test:unit
-npm run test:integration
-npm run test:e2e
-
 npm run load:prepare -- --environment local --run-id local-shared-50-r1 --seed 20261206
 npm run load:run -- --environment local --run-id local-shared-50-r1 --scenario shared-rooms-chat --users 50 --spawn-rate 5 --warmup-seconds 60 --measure-seconds 180 --drain-seconds 10
 npm run load:verify -- --run-id local-shared-50-r1
 npm run load:report -- --run-id local-shared-50-r1
+npm run load:cleanup -- --run-id local-shared-50-r1
 ```
 
 Các suite test tự tạo/start app riêng với cấu hình test. Sau khi PostgreSQL sẵn sàng, `load:prepare` chốt database thử và `UPLOAD_ROOT` theo run, áp dụng migration vào DB mới rồi mới seed; nếu app của lượt trước còn dùng chúng thì dừng app đó trước khi reset. `load:run` chỉ start/restart service `app` sau prepare thành công, với đúng `DATABASE_URL`/`UPLOAD_ROOT` đã ghi trong manifest và chờ readiness, không tận dụng app đang chạy với cấu hình phát triển. Không reset database hoặc file root phát triển.
 
-Wrapper local phải chạy Locust trong service `locust` với host nội bộ `http://app:<port>`; browser/HTTP smoke từ host dùng port publish của app. Không dùng `127.0.0.1` trong container Locust để trỏ nhầm chính container. Database dùng service name `db`; đặt volume/file root và output theo run. Điều kiện network/port và file `.env` cần được ghi rõ trong `load/README.md` sau khi cấu hình thật được hoàn tất.
+Wrapper local chạy Locust trong service `locust` với host nội bộ `http://app:3000`; browser/HTTP smoke từ host dùng `http://127.0.0.1:3004`. Database dùng service name `db:5432` trong network; port publish lấy từ `LOAD_DATABASE_URL`. Volume/file root và output được đặt theo run; CLI không đọc `.env` development. Điều kiện network/port và biến bắt buộc đã ghi tại [`load/README.md`](../../load/README.md).
 
-Lặp với `read-api`, `hot-room-chat`, 100 users và ba repetition. Có thể cung cấp một lệnh matrix sau khi runner từng lượt đã được xác minh; matrix phải dừng/đánh dấu run lỗi rõ ràng, không bỏ qua lỗi rồi vẫn xuất bảng “pass”. `load:cleanup` chạy riêng sau khi đã lưu artifact, không dùng `docker compose down -v` mặc định để dọn tất cả dữ liệu.
+Lặp với `read-api`, `hot-room-chat`, 100 users và ba repetition, hoặc dùng `npm run load:matrix -- --environment local --matrix-id <id> --seed 20261206`. Matrix ghi trước 18 hàng `NOT RUN`, chạy tuần tự rồi verify/report/cleanup từng lượt, dừng và giữ trạng thái khi lỗi. Thêm `--smoke` để kiểm tra ba workload với 3 users và khoảng đo ngắn. `load:cleanup` chỉ dọn fixture/root/volume được manifest xác nhận; không dùng `docker compose down -v` mặc định để dọn dữ liệu development.
 
-## 8. Notebook Kaggle dự kiến
+## 8. Notebook Kaggle
 
-Kaggle chạy **Node.js và PostgreSQL 16 ngay trong notebook**, không chỉ chạy Locust gọi máy local và không chạy Java của reference. Không giả định có Docker daemon hoặc systemd. Notebook dùng process do nó tạo và theo dõi, không cần mở cổng/tunnel/public endpoint.
+[`messenger_load.ipynb`](../../load/kaggle/messenger_load.ipynb) và [`bootstrap.py`](../../load/kaggle/bootstrap.py) dựng **Node.js và PostgreSQL 16 ngay trong notebook**, không chỉ chạy Locust gọi máy local và không chạy Java của reference. Mã notebook/codecells đã được kiểm tra syntax và bootstrap guards đã được kiểm tra local; cài package và ma trận Kaggle **chưa chạy**, 18 lượt đều `NOT RUN`. Không giả định có Docker daemon hoặc systemd. Notebook dùng process do nó tạo và theo dõi, không cần mở cổng/tunnel/public endpoint.
 
 ### 8.1. Trình tự cell
 
 1. Tạo thư mục riêng dưới `/kaggle/working`; ghi CPU, RAM, OS, kernel, Python và thời gian. Bật Internet nếu cần tải repository/package; ghi trạng thái và cách lấy source trong manifest.
-2. Lấy đúng commit của repository Node đã dùng ở local, cùng lockfile và script/dataset. Không dùng clone HEAD làm định danh phiên bản. Không đưa secret/đăng nhập Git vào notebook được chia sẻ.
-3. Cài bản patch Node.js 24 và PostgreSQL **16** đã chọn, Python venv, các dependency khóa. PostgreSQL package mặc định của notebook không đương nhiên là major 16: kiểm tra `node --version`, `postgres --version`, `psql --version`, Python và `pip freeze`; dừng nếu sai. Ghi nguồn package và version thực tế.
+2. Lấy đúng commit của `https://github.com/tuld1806/messenger.git`, cùng lockfile và script/dataset. Cell bắt buộc điền đủ SHA 40 ký tự đã push, không dùng clone HEAD/branch làm định danh phiên bản. Không đưa secret/đăng nhập Git vào notebook được chia sẻ.
+3. Cài Node.js **24.23.0**, PostgreSQL **16**, Python **3.10.19** trong venv và các dependency khóa. Python patch khác được thay bằng toolchain 3.10.19 riêng; không tự thay Python hệ thống. PostgreSQL package mặc định của notebook không đương nhiên là major 16: kiểm tra `node --version`, `postgres --version`, `psql --version`, Python và `pip freeze`; dừng nếu sai. Ghi nguồn package và version thực tế.
 4. Khởi tạo PostgreSQL bằng công cụ PostgreSQL 16 dưới user không phải root và data directory notebook riêng; start process PostgreSQL do notebook theo dõi, chờ `pg_isready`, tạo database thử. Nếu notebook chạy root, cell phải chuyển quyền/chạy dưới user DB thay vì chạy `initdb` bằng root.
 5. Chạy `npm ci`; generate Prisma, áp dụng migration vào database thử mới sau khi PostgreSQL đã sẵn sàng. Việc seed/reset chỉ nhắm database notebook của run.
 6. Start app Node bằng `subprocess.Popen`, truyền env qua object, redirect log ra file; lưu handle/PID của chính process đó. Bind loopback, chờ readiness có timeout và kiểm tra process còn sống. Không dùng `pkill` chung để dừng tiến trình không thuộc run.
@@ -335,3 +334,33 @@ Ba lần lặp phải hiện riêng. Có thể thêm median và min–max của 
 7. Bàn giao bảng trạng thái `DONE / FAILED / NOT RUN` cho các nhóm kiểm thử và từng lượt tải. Những lỗi còn mở có bước tái hiện, tác động và hướng xử lý; người tiếp nhận không phải suy đoán phần nào đã thực hiện.
 
 Hạn chế cần ghi trong README cuối: file URL công khai, local filesystem, một app instance và broadcast trong process; không có durable event replay, distributed queue hoặc cam kết exactly-once. Đây là đặc tính phạm vi base đã chọn, không tự đưa Redis, object storage hay kiến trúc trong `docs` cũ vào triển khai để che kết quả baseline.
+
+<a id="ket-qua-giai-doan-4"></a>
+
+## 11. Kết quả kiểm chứng giai đoạn 4
+
+Phần triển khai và kiểm thử chức năng đã có bằng chứng. Người dùng yêu cầu dừng ma trận local, commit/push để tự chạy Kaggle; baseline local đầy đủ không còn là điều kiện bắt buộc của lần bàn giao mã này. Lượt local đầu đã hủy, 17 lượt còn lại chưa chạy; chưa có số đo local baseline đủ điều kiện công bố. Kaggle chưa có phiên thực thi được kết nối trong môi trường làm việc này; cả 18 lượt chưa đo. Các bảng dưới đây không thay số đo còn thiếu bằng số từ Java reference.
+
+| Nhóm | Trạng thái | Bằng chứng/kết quả |
+| --- | --- | --- |
+| Cài dependency/generate/migration | `DONE` | Node.js 24.23.0, PostgreSQL 16 và Prisma 7.10.1; bộ test chạy từ source hiện hành trên filesystem Linux và database thử riêng |
+| `npm test` — unit | `DONE` | 207 tests đạt; gồm guard/config/fixture/CLI/report/cleanup của tải |
+| `npm test` — integration | `DONE` | 241 tests đạt trên PostgreSQL thật; gồm 3 ca system mới |
+| `npm test` — Chromium E2E | `DONE` | 6 scenarios đạt; tổng hợp npm dừng nếu bất kỳ suite lỗi |
+| Python tải | `DONE` | 24 tests đạt cho correlation/phase/metric, dependency lock cài được và `pip check` đạt |
+| Smoke local | `DONE` | 3 workload × 3 users; readiness, DTO, socket/HTTP correlation và DB hậu kiểm thành công; smoke không tính là baseline |
+| Baseline local (tùy chọn) | Đã dừng theo yêu cầu | 1 lượt bị hủy, 17 lượt `NOT RUN`; không có baseline local hoàn chỉnh, không công bố số của lượt hủy như kết quả đo |
+| Notebook/codecells/guard Kaggle | `DONE` | Notebook JSON và toàn bộ code-cell syntax hợp lệ; SHA/remote/dirty-checkout và subprocess/partial-prepare cleanup đã kiểm tra local |
+| Cài đặt/thực thi Kaggle | `NOT RUN` | Chưa chạy trên Kaggle; đủ 18 lượt đều chưa đo. Sau khi commit refactor 4 được push, người dùng nhập SHA đầy đủ vào notebook để chạy |
+
+Bằng chứng được lưu cùng mã: [log npm test](results/phase4-npm-test.log), [log Python](results/phase4-python-test.log) và [trạng thái từng lượt/metric smoke/checksum artifact](results/phase4-status.json). Ma trận local ghi lượt bị hủy là `FAILED` kèm lý do dừng theo yêu cầu, không phải kết luận lỗi hiệu năng. Artifact thô vẫn ở `artifacts/load/` và bị Git ignore; session runtime đã dọn.
+
+Lần chạy tổng hợp thành công dùng bản sao source có checksum trùng trên filesystem Linux, sau khi chạy trực tiếp trên ổ Windows `/mnt/d` gặp lỗi môi trường `uv_cwd/ENOENT` ở tiến trình con. Không tính các lần lỗi môi trường đó là test đạt. Kiểm thử polling còn phát hiện timer Engine.IO khi shutdown; đã sửa thứ tự đóng và ca system với `--detectOpenHandles` kết thúc sạch.
+
+Ba system tests tại [`tests/integration/system.test.js`](../../tests/integration/system.test.js) kiểm tra: restart app giữ session/history/attachment/avatar và nhận tin lại bằng polling; client polling/WebSocket đi qua cấp quyền, mute/ban, chuyển owner và kiểm audience/private read; send giữ khóa room trước ban được commit hợp lệ, ban kế tiếp thành công và send sau đó bị từ chối. PostgreSQL, socket client và filesystem đều thật; barrier ở ranh giới repository chỉ điều khiển thứ tự khóa của ca đồng thời.
+
+Runner và CLI thực hiện dữ liệu nền có checksum, session thử riêng, permission kiểm ở backend, ready barrier, reset cả Locust/custom metrics, theo dõi operation phát trong measurement và drain có giới hạn. `load:verify` đối chiếu từng ID send xác định được với sender/room/content hash; send chưa xác định không được đổi thành thành công từ tổng row count. Báo cáo giữ riêng HTTP, socket ack và peer delivery theo transport, cùng missing/late/duplicate/unauthorized/indeterminate.
+
+Các metric còn thiếu được ghi rõ trong `report.json`: process RSS riêng cho app/PostgreSQL, tổng byte file upload, event-loop lag và counter retry/deadlock. Bộ lấy mẫu Docker cung cấp CPU/cgroup memory của app/DB, kết nối và dung lượng DB khi có; cgroup memory không được gọi là process RSS. Generator có CPU/RSS trong `resources.csv`. Đọc thêm app/DB log trước khi kết luận về exception, retry hoặc nghẽn tài nguyên.
+
+Kết quả hiện tại chứng minh các ca kiểm thử và smoke nêu trên; chưa có SLO hiệu năng và chưa kết luận giới hạn throughput hoặc delivery. Source sẵn sàng bàn giao, giai đoạn vẫn `DANG_THUC_HIEN` để chờ kiểm chứng tải Kaggle. App, database và generator chia sẻ host nên số đo tương lai cần đọc cùng tài nguyên của từng lượt. Phạm vi một app/filesystem/public asset URL và thiếu durable replay vẫn giữ đúng base.

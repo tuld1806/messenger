@@ -1,0 +1,45 @@
+test_disconnect_does_not_remove_frozen_expected_peer (test_metrics.DeliveryTests) ... ok
+test_duplicate_wrong_room_and_unexpected_receiver_are_separate (test_metrics.DeliveryTests) ... ok
+test_errors_are_counted_without_expected_delivery (test_metrics.DeliveryTests) ... ok
+test_event_at_exact_deadline_is_timely_without_missing_double_count (test_metrics.DeliveryTests) ... ok
+test_events_before_ack_are_correlated_and_sender_excluded (test_metrics.DeliveryTests) ... ok
+test_expired_unmatched_events_are_pruned (test_metrics.DeliveryTests) ... ok
+test_inflight_registry_bound_marks_overflow (test_metrics.DeliveryTests) ... ok
+test_late_first_event_counts_missing_deadline_not_timely_latency (test_metrics.DeliveryTests) ... ok
+test_malformed_ack_is_unknown_while_explicit_rejection_is_error (test_metrics.DeliveryTests) ... ok
+test_measurement_unmatched_counts_after_complete_phase (test_metrics.DeliveryTests) ... ok
+test_old_warmup_id_remains_excluded_after_record_retention (test_metrics.DeliveryTests) ... ok
+test_payload_has_128_codepoints_and_survives_production_trim (test_metrics.DeliveryTests) ... ok
+test_reset_discards_warmup_counters_but_attempt_log_keeps_phase (test_metrics.DeliveryTests) ... ok
+test_transport_outcomes_do_not_mix_with_peer_fanout (test_metrics.DeliveryTests) ... ok
+test_unknown_ack_does_not_claim_delivery_or_resend (test_metrics.DeliveryTests) ... ok
+test_warmup_event_after_reset_is_excluded_by_tombstone (test_metrics.DeliveryTests) ... ok
+test_barrier_rejects_partial_readiness (test_metrics.PhaseTests) ... ok
+test_drain_must_cover_send_deadline (test_metrics.PhaseTests) ... usage: python -m unittest [-h] --runtime RUNTIME --output OUTPUT --scenario
+                          {read-api,shared-rooms-chat,hot-room-chat} --users
+                          USERS [--spawn-rate SPAWN_RATE]
+                          [--warmup-seconds WARMUP_SECONDS]
+                          [--measure-seconds MEASURE_SECONDS]
+                          [--drain-seconds DRAIN_SECONDS]
+                          [--timeout-seconds TIMEOUT_SECONDS] [--smoke]
+python -m unittest: error: drain-seconds must be >= timeout-seconds
+ok
+test_freeze_preserves_audience_after_disconnect (test_metrics.PhaseTests) ... ok
+test_message_validator_rejects_partial_dto (test_metrics.PhaseTests) ... ok
+test_percentile_uses_observed_samples_not_timeout_placeholder (test_metrics.PhaseTests) ... ok
+test_phase_durations_and_reset_both_metrics (test_metrics.PhaseTests) ... ok
+test_smoke_cannot_be_mislabeled_baseline (test_metrics.PhaseTests) ... usage: python -m unittest [-h] --runtime RUNTIME --output OUTPUT --scenario
+                          {read-api,shared-rooms-chat,hot-room-chat} --users
+                          USERS [--spawn-rate SPAWN_RATE]
+                          [--warmup-seconds WARMUP_SECONDS]
+                          [--measure-seconds MEASURE_SECONDS]
+                          [--drain-seconds DRAIN_SECONDS]
+                          [--timeout-seconds TIMEOUT_SECONDS] [--smoke]
+python -m unittest: error: nonstandard configuration requires --smoke; it is not a baseline
+ok
+test_unauthorized_events_invalidate_even_with_perfect_delivery_rate (test_metrics.PhaseTests) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 0.101s
+
+OK

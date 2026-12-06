@@ -10,3 +10,9 @@ load-results/
 
 /test-results/
 /playwright-report/
+/artifacts/
+/load/.venv/
+__pycache__/
+*.pyc
+runtime.json
+compose.private.json

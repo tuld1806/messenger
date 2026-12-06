@@ -1,0 +1,62 @@
+services:
+  db:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: ${LOAD_COMPOSE_DATABASE:?Explicit load database required}
+      # Bootstrap administrator stays inside this isolated per-run cluster.
+      # App/migrations use the NOSUPERUSER database owner created by localdbinit.sh.
+      POSTGRES_USER: messenger_load_admin
+      POSTGRES_PASSWORD: ${LOAD_COMPOSE_PASSWORD:?Explicit load database password required}
+      LOAD_COMPOSE_USER: ${LOAD_COMPOSE_USER:?Explicit load database user required}
+      LOAD_COMPOSE_PASSWORD: ${LOAD_COMPOSE_PASSWORD:?Explicit load database password required}
+    ports:
+      - "127.0.0.1:${LOAD_COMPOSE_DB_PORT:?Explicit load database port required}:5432"
+    volumes:
+      - load_database:/var/lib/postgresql/data
+      - ./localdbinit.sh:/docker-entrypoint-initdb.d/10-messenger-load.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 1s
+      timeout: 5s
+      retries: 60
+  app:
+    image: messenger-load-app:local
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: test
+      PORT: 3000
+      DATABASE_URL: ${LOAD_COMPOSE_DATABASE_URL:?Explicit internal load database URL required}
+      UPLOAD_ROOT: /app/storage
+      SESSION_TTL_SECONDS: 86400
+      CORS_ORIGINS: ''
+    ports:
+      - "127.0.0.1:3004:3000"
+    volumes:
+      - ${LOAD_COMPOSE_UPLOAD_ROOT:?Explicit run upload root required}:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    init: true
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+  locust:
+    image: messenger-load-locust:local
+    build:
+      context: ..
+      dockerfile: load/Dockerfile
+    environment:
+      PYTHONDONTWRITEBYTECODE: '1'
+    volumes:
+      - ${LOAD_COMPOSE_ARTIFACT_ROOT:?Explicit run artifact root required}:/artifacts
+    depends_on:
+      app:
+        condition: service_healthy
+    init: true
+
+volumes:
+  load_database:
