@@ -3,50 +3,111 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
 }
 
+// PostgreSQL CHECK constraints are maintained in the SQL migration.
 model User {
-  id        Int      @id @default(autoincrement())
-  username  String   @unique
-  password  String
-  name      String?
-  avatar    String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
+  id          String  @id @map("uuid") @db.Uuid
+  username    String  @unique @db.VarChar(255)
+  displayName String  @map("display_name") @db.VarChar(255)
+  avatarPath  String? @map("avatar_path") @db.VarChar(255)
+  presence    String  @default("OFFLINE") @db.VarChar(16)
+  statusText  String? @map("status_text") @db.VarChar(128)
 
-  chatsAsUser1 ChatBox[] @relation("User1Chats")
-  chatsAsUser2 ChatBox[] @relation("User2Chats")
-  messages     Message[]
+  credential  UserCredential?
+  sessions    Session[]
+  ownedRooms  ChatRoom[]
+  memberships RoomMembership[]
+  messages    ChatMessage[]
 
   @@map("users")
 }
 
-model ChatBox {
-  id        Int      @id @default(autoincrement())
-  user1Id   Int
-  user2Id   Int
-  createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
+model UserCredential {
+  userId       String @id @map("user_uuid") @db.Uuid
+  passwordHash String @map("password_hash") @db.VarChar(255)
+  user         User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  user1    User      @relation("User1Chats", fields: [user1Id], references: [id])
-  user2    User      @relation("User2Chats", fields: [user2Id], references: [id])
-  messages Message[]
-
-  @@unique([user1Id, user2Id])
-  @@map("chat_boxes")
+  @@map("user_credentials")
 }
 
-model Message {
-  id        Int      @id @default(autoincrement())
-  chatBoxId Int
-  senderId  Int
-  content   String   @db.Text
-  isRead    Boolean  @default(false)
-  createdAt DateTime @default(now())
+model Session {
+  id        String @id @map("session_id") @db.VarChar(255)
+  userId    String @map("user_uuid") @db.Uuid
+  createdAt BigInt @map("created_at")
+  expiresAt BigInt @map("expires_at")
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  chatBox ChatBox @relation(fields: [chatBoxId], references: [id])
-  sender  User    @relation(fields: [senderId], references: [id])
+  @@index([userId, expiresAt], map: "sessions_user_expiry_idx")
+  @@index([expiresAt], map: "sessions_expiry_idx")
+  @@map("sessions")
+}
 
-  @@map("messages")
-}
+model ChatRoom {
+  id         String  @id @map("uuid") @db.Uuid
+  ownerId    String  @map("owner_uuid") @db.Uuid
+  name       String  @db.VarChar(255)
+  motd       String  @default("") @db.VarChar(512)
+  avatarPath String? @map("avatar_path") @db.VarChar(255)
+  createdAt  BigInt  @map("created_at")
+  isPublic   Boolean @map("is_public")
+  inviteCode String? @unique @map("invite_code") @db.VarChar(255)
+
+  owner       User             @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  memberships RoomMembership[]
+  messages    ChatMessage[]
+
+  @@index([isPublic, createdAt, id], map: "chat_rooms_public_listing_idx")
+  @@map("chat_rooms")
+}
+
+model RoomMembership {
+  roomId         String   @map("room_uuid") @db.Uuid
+  userId         String   @map("user_uuid") @db.Uuid
+  joinedAt       BigInt   @map("joined_at")
+  permissionBits Int      @map("permission_bits")
+  statusBits     Int      @map("status_bits")
+  isInRoom       Boolean  @default(true) @map("is_in_room")
+  room           ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, userId])
+  @@index([userId, isInRoom, roomId], map: "room_memberships_user_rooms_idx")
+  @@index([roomId, isInRoom, joinedAt, userId], map: "room_memberships_room_members_idx")
+  @@map("room_memberships")
+}
+
+model ChatMessage {
+  id       String @id @map("chat_message_uuid") @db.Uuid
+  sentAt   BigInt @map("sent_timestamp")
+  senderId String @map("sender_uuid") @db.Uuid
+  roomId   String @map("chat_room_uuid") @db.Uuid
+  content  String @default("") @db.VarChar(4000)
+
+  sender      User                    @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  room        ChatRoom                @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  attachments ChatMessageAttachment[]
+
+  @@index([roomId, sentAt, id], map: "chat_messages_room_history_idx")
+  @@map("chat_messages")
+}
+
+model ChatMessageAttachment {
+  messageId       String      @map("chat_message_uuid") @db.Uuid
+  attachmentOrder Int         @map("attachment_order")
+  attachmentUrl   String      @map("attachment_url") @db.VarChar(255)
+  message         ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, attachmentOrder])
+  @@map("chat_message_attachments")
+}
+
+model AttachmentAsset {
+  id           String @id @map("uuid") @db.Uuid
+  filePath     String @map("file_path") @db.VarChar(255)
+  originalName String @map("original_name") @db.VarChar(255)
+  size         BigInt
+
+  @@map("attachment_assets")
+}

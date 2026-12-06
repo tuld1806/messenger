@@ -1,47 +1,11 @@
 class AuthController {
-  constructor(authService) {
-    this.authService = authService;
-  }
-
-  register = async (req, res, next) => {
-    try {
-      const { username, password, name, avatar } = req.body;
-      const result = await this.authService.register({ username, password, name, avatar });
-      return res.status(201).json({
-        success: true,
-        message: 'Đăng ký tài khoản thành công.',
-        data: result,
-      });
-    } catch (error) {
-      next(error);
-    }
+  constructor(authService) { this.authService = authService; }
+  register = async (req, res) => res.status(201).json({data: await this.authService.register(req.body)});
+  login = async (req, res) => res.json({data: await this.authService.login(req.body)});
+  logout = async (req, res) => {
+    await this.authService.logout(req.auth.sessionId);
+    res.json({data: {}});
   };
-
-  login = async (req, res, next) => {
-    try {
-      const { username, password } = req.body;
-      const result = await this.authService.login({ username, password });
-      return res.status(200).json({
-        success: true,
-        message: 'Đăng nhập thành công.',
-        data: result,
-      });
-    } catch (error) {
-      next(error);
-    }
-  };
-
-  getMe = async (req, res, next) => {
-    try {
-      const user = await this.authService.getUserProfile(req.user.id);
-      return res.status(200).json({
-        success: true,
-        data: user,
-      });
-    } catch (error) {
-      next(error);
-    }
-  };
+  getMe = async (req, res) => res.json({data: await this.authService.getMe(req.auth.sessionId)});
 }
-
 module.exports = AuthController;

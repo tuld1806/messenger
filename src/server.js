@@ -1,42 +1,66 @@
-require('dotenv').config();
-const http = require('http');
-const { Server } = require('socket.io');
+const http = require('node:http');
 const createApp = require('./app');
-const { initSocket } = require('./socket/socketHandler');
-const prisma = require('./config/prisma');
+const {loadConfig} = require('./config/env');
+const {createDependencies} = require('./dependencies');
 
-const PORT = process.env.PORT || 3000;
-
-async function startServer() {
+async function startServer({env = process.env, config = loadConfig(env), dependencies, logger = console} = {}) {
+  const resolved = dependencies || createDependencies({config, logger});
+  let server;
+  let shutdownPromise;
+  const shutdown = () => {
+    if (!shutdownPromise) shutdownPromise = (async () => {
+      try {
+        if (server && server.listening) {
+          await new Promise((resolve, reject) => {
+            const deadline = setTimeout(() => server.closeAllConnections(), 10000);
+            deadline.unref();
+            server.close((error) => {
+              clearTimeout(deadline);
+              error ? reject(error) : resolve();
+            });
+            server.closeIdleConnections();
+          });
+        }
+      } finally {
+        await resolved.close();
+      }
+      logger.info('server_stopped');
+    })();
+    return shutdownPromise;
+  };
   try {
-    // Verify Database Connection
-    await prisma.$connect();
-    console.log('[Database] Connect MySQL Messenger DB successfully!');
-
-    const { app, messageService } = createApp();
-    const server = http.createServer(app);
-
-    // Initialize Socket.IO with CORS
-    const io = new Server(server, {
-      cors: {
-        origin: '*',
-        methods: ['GET', 'POST'],
-      },
+    await resolved.prisma.$connect();
+    const app = createApp({config, ...resolved, logger});
+    server = http.createServer(app);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(config.port, () => {
+        server.removeListener('error', reject);
+        resolve();
+      });
     });
-
-    initSocket(io, messageService);
-
-    server.listen(PORT, () => {
-      console.log(`====================================================`);
-      console.log(`🚀 Messenger Server is running on port: ${PORT}`);
-      console.log(`🌐 Web Client: http://localhost:${PORT}`);
-      console.log(`📚 Swagger OpenAPI Docs: http://localhost:${PORT}/api-docs`);
-      console.log(`====================================================`);
-    });
+    logger.info('server_started', {port: server.address().port, nodeEnv: config.nodeEnv});
+    return {app, server, dependencies: resolved, shutdown};
   } catch (error) {
-    console.error('[Server Error] Failed to start server:', error);
-    process.exit(1);
+    await shutdown();
+    throw error;
   }
 }
 
-startServer();
+if (require.main === module) {
+  require('dotenv').config({quiet: true});
+  startServer().then(({shutdown}) => {
+    const stop = () => shutdown().catch(() => {
+      console.error('shutdown_failed');
+      process.exitCode = 1;
+    });
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+  }).catch((error) => {
+    const message = error.message.startsWith('Invalid or missing configuration: ') ? error.message : 'Database connection or HTTP startup failed.';
+    console.error('startup_failed:', message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = {startServer};

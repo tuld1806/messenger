@@ -1,0 +1,5 @@
+const PRESENCE = Object.freeze({ ONLINE: 'ONLINE', OFFLINE: 'OFFLINE', AWAY: 'AWAY', BUSY: 'BUSY' });
+const SESSION_TTL_SECONDS = 86_400;
+const BCRYPT_COST = 10;
+
+module.exports = { PRESENCE, SESSION_TTL_SECONDS, BCRYPT_COST };

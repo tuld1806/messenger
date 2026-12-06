@@ -1,21 +1,25 @@
+const AppError = require('../errors/AppError');
+const { validateId, validateProfile } = require('../validation');
+const createServiceSupport = require('./serviceSupport');
+
 class UserService {
-  constructor(userRepository) {
-    this.userRepository = userRepository;
+  constructor(options) { this.dependencies = createServiceSupport(options); }
+
+  async getById(rawId) {
+    const id = validateId(rawId);
+    const d = this.dependencies;
+    const user = await d.userRepository.findById(id);
+    if (!user) throw new AppError('USER_NOT_FOUND', 'The user does not exist.', 404);
+    return d.dto(user, d.now());
   }
 
-  async searchUsers(query, excludeUserId) {
-    if (!query || query.trim() === '') {
-      return await this.userRepository.findAllExcept(excludeUserId);
-    }
-    return await this.userRepository.searchUsers(query.trim(), excludeUserId);
-  }
-
-  async getUserById(userId) {
-    const user = await this.userRepository.findById(userId);
-    if (!user) {
-      throw new Error('Không tìm thấy người dùng.');
-    }
-    return user;
+  updateMe(sessionId, input) {
+    const data = validateProfile(input);
+    const d = this.dependencies;
+    return d.withLockedSession(sessionId, async ({ user, now, client }) => {
+      const updated = await d.userRepository.update(user.id, data, client);
+      return d.dto(updated, now, client);
+    });
   }
 }
 

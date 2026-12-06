@@ -1,74 +1,35 @@
-/**
- * User Repository Interface & Implementation for Data Access
- */
+const { lockUser } = require('./locks');
+
 class UserRepository {
-  constructor(prismaClient) {
-    this.prisma = prismaClient;
+  constructor(prisma) { this.prisma = prisma; }
+
+  findById(id, client = this.prisma) {
+    return client.user.findUnique({ where: { id } });
   }
 
-  async findByUsername(username) {
-    return await this.prisma.user.findUnique({
-      where: { username },
-    });
+  findByUsername(username, client = this.prisma) {
+    return client.user.findUnique({ where: { username } });
   }
 
-  async findById(id) {
-    return await this.prisma.user.findUnique({
-      where: { id: parseInt(id, 10) },
-      select: {
-        id: true,
-        username: true,
-        name: true,
-        avatar: true,
-        createdAt: true,
-      },
-    });
+  findCredential(userId, client = this.prisma) {
+    return client.userCredential.findUnique({ where: { userId } });
   }
 
-  async create(userData) {
-    return await this.prisma.user.create({
-      data: userData,
-      select: {
-        id: true,
-        username: true,
-        name: true,
-        avatar: true,
-        createdAt: true,
-      },
-    });
+  create(data, client = this.prisma) {
+    return client.user.create({ data });
   }
 
-  async searchUsers(query, excludeUserId) {
-    return await this.prisma.user.findMany({
-      where: {
-        NOT: { id: parseInt(excludeUserId, 10) },
-        OR: [
-          { username: { contains: query } },
-          { name: { contains: query } },
-        ],
-      },
-      select: {
-        id: true,
-        username: true,
-        name: true,
-        avatar: true,
-      },
-      take: 20,
-    });
+  createCredential(userId, passwordHash, client = this.prisma) {
+    return client.userCredential.create({ data: { userId, passwordHash } });
   }
 
-  async findAllExcept(excludeUserId) {
-    return await this.prisma.user.findMany({
-      where: {
-        NOT: { id: parseInt(excludeUserId, 10) },
-      },
-      select: {
-        id: true,
-        username: true,
-        name: true,
-        avatar: true,
-      },
-    });
+  update(id, data, client = this.prisma) {
+    return client.user.update({ where: { id }, data });
+  }
+
+  async lock(id, client) {
+    await lockUser(client, id);
+    return this.findById(id, client);
   }
 }
 

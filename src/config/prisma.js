@@ -1,17 +1,35 @@
 const { PrismaClient } = require('@prisma/client');
-const { PrismaMariaDb } = require('@prisma/adapter-mariadb');
-const mariadb = require('mariadb');
+const { PrismaPg } = require('@prisma/adapter-pg');
+const { Pool } = require('pg');
+const { validateDatabaseUrl } = require('./env');
 
-const rawUrl = process.env.DATABASE_URL || 'mysql://root:@Ldtuan1806@localhost:3306/messenger_db?allowPublicKeyRetrieval=true';
-let connectionString = rawUrl.startsWith('mysql:') ? rawUrl.replace(/^mysql:/, 'mariadb:') : rawUrl;
+function createDatabase({ databaseUrl } = {}) {
+  validateDatabaseUrl(databaseUrl);
 
-if (!connectionString.includes('allowPublicKeyRetrieval=')) {
-  connectionString += (connectionString.includes('?') ? '&' : '?') + 'allowPublicKeyRetrieval=true';
+  const pool = new Pool({
+    connectionString: databaseUrl,
+    max: 10,
+    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: 30000,
+  });
+  const adapter = new PrismaPg(pool, { disposeExternalPool: false });
+  const prisma = new PrismaClient({ adapter });
+  let closing;
+
+  function close() {
+    if (!closing) {
+      closing = (async () => {
+        try {
+          await prisma.$disconnect();
+        } finally {
+          await pool.end();
+        }
+      })();
+    }
+    return closing;
+  }
+
+  return { prisma, close };
 }
 
-const pool = mariadb.createPool(connectionString);
-const adapter = new PrismaMariaDb(pool);
-
-const prisma = new PrismaClient({ adapter });
-
-module.exports = prisma;
+module.exports = { createDatabase };

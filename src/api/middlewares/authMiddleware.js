@@ -1,28 +1,15 @@
-const jwt = require('jsonwebtoken');
-const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_messenger_key';
+const AppError = require('../../core/errors/AppError');
 
-const authMiddleware = (req, res, next) => {
-  const authHeader = req.headers.authorization;
-
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({
-      success: false,
-      message: 'Không tìm thấy Token xác thực hoặc định dạng không hợp lệ.',
-    });
-  }
-
-  const token = authHeader.split(' ')[1];
-
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded;
+function createAuthMiddleware(authService, {optional = false} = {}) {
+  return async (req, res, next) => {
+    const header = req.headers.authorization;
+    if (header === undefined && optional) return next();
+    if (header === undefined) throw new AppError('SESSION_REQUIRED', 'A session is required.', 401);
+    const match = typeof header === 'string' && /^Bearer ([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.exec(header);
+    if (!match) throw new AppError('SESSION_INVALID', 'Invalid session.', 401);
+    req.auth = await authService.authenticate(match[1]);
     next();
-  } catch (error) {
-    return res.status(401).json({
-      success: false,
-      message: 'Token xác thực hết hạn hoặc không hợp lệ.',
-    });
-  }
-};
+  };
+}
 
-module.exports = authMiddleware;
+module.exports = createAuthMiddleware;

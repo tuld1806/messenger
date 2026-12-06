@@ -1,79 +1,36 @@
 const express = require('express');
 const cors = require('cors');
-const path = require('path');
 const swaggerUi = require('swagger-ui-express');
 const swaggerSpec = require('./config/swagger');
-
-// Database Client
-const prisma = require('./config/prisma');
-
-// Repositories
-const UserRepository = require('./core/repositories/UserRepository');
-const ChatBoxRepository = require('./core/repositories/ChatBoxRepository');
-const MessageRepository = require('./core/repositories/MessageRepository');
-
-// Services
-const AuthService = require('./core/services/AuthService');
-const UserService = require('./core/services/UserService');
-const MessageService = require('./core/services/MessageService');
-
-// Controllers
 const AuthController = require('./api/controllers/AuthController');
 const UserController = require('./api/controllers/UserController');
-const MessageController = require('./api/controllers/MessageController');
-
-// Routers
 const createAuthRouter = require('./api/routes/authRoutes');
 const createUserRouter = require('./api/routes/userRoutes');
-const createMessageRouter = require('./api/routes/messageRoutes');
+const createAuthMiddleware = require('./api/middlewares/authMiddleware');
+const createErrorMiddleware = require('./api/middlewares/errorMiddleware');
+const AppError = require('./core/errors/AppError');
 
-// Middlewares
-const errorMiddleware = require('./api/middlewares/errorMiddleware');
-
-function createApp() {
+function createApp({config, authService, userService, logger = console}) {
   const app = express();
-
-  // Core Middlewares
-  app.use(cors());
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
-
-  // Dependency Injection Setup
-  const userRepo = new UserRepository(prisma);
-  const chatBoxRepo = new ChatBoxRepository(prisma);
-  const messageRepo = new MessageRepository(prisma);
-
-  const authService = new AuthService(userRepo);
-  const userService = new UserService(userRepo);
-  const messageService = new MessageService(chatBoxRepo, messageRepo, userRepo);
-
-  const authController = new AuthController(authService);
-  const userController = new UserController(userService);
-  const messageController = new MessageController(messageService);
-
-  // Serve Swagger OpenAPI UI
-  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
-    customCss: '.swagger-ui .topbar { display: none }',
-    customSiteTitle: 'Messenger API Documentation',
-  }));
-
-  // API Routes
-  app.use('/api/auth', createAuthRouter(authController));
-  app.use('/api/users', createUserRouter(userController));
-  app.use('/api/messages', createMessageRouter(messageController));
-
-  // Serve Web Client (Static Assets)
-  const publicPath = path.join(__dirname, '../public');
-  app.use(express.static(publicPath));
-
-  app.get('/', (req, res) => {
-    res.sendFile(path.join(publicPath, 'index.html'));
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    const origin = req.get('origin');
+    if (origin && origin !== `${req.protocol}://${req.get('host')}` && !config.corsOrigins.includes(origin)) {
+      throw new AppError('ORIGIN_NOT_ALLOWED', 'Origin is not allowed.', 403);
+    }
+    next();
   });
-
-  // Global Error Handler
-  app.use(errorMiddleware);
-
-  return { app, messageService };
+  app.use(cors({origin: true, allowedHeaders: ['Authorization', 'Content-Type'], methods: ['GET', 'POST', 'PATCH', 'OPTIONS']}));
+  app.use(express.json({limit: '64kb'}));
+  app.get('/api/health', (req, res) => res.type('text/plain').send('OK'));
+  app.get('/api-docs.json', (req, res) => res.json(swaggerSpec));
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+  const authenticate = createAuthMiddleware(authService);
+  app.use('/api/auth', createAuthRouter(new AuthController(authService), authenticate));
+  app.use('/api/user', createUserRouter(new UserController(userService), authenticate, createAuthMiddleware(authService, {optional: true})));
+  // The former DM client depends on removed JWT APIs. The new UI belongs to phase 3.
+  app.use((req, res, next) => next(new AppError('NOT_FOUND', 'Resource not found.', 404)));
+  app.use(createErrorMiddleware(logger));
+  return app;
 }
-
 module.exports = createApp;

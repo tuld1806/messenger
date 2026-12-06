@@ -1,138 +1,108 @@
-# 💬 Real-Time Messenger Application
+# Messenger — base Node.js
 
-Ứng dụng nhắn tin thời gian thực (Real-time Chat Application) được phát triển bằng **Node.js, Express, Socket.IO, Prisma ORM và MySQL/MariaDB**. Hệ thống hỗ trợ đăng ký, đăng nhập, quản lý người dùng, tạo cuộc trò chuyện 1-1 và truyền nhận tin nhắn trực tiếp với độ trễ thấp.
+Giai đoạn 1 triển khai **Node.js 24.23.0 / Express 5.2.1 / Prisma 7.10.1 / PostgreSQL 16**, tài khoản, session lưu database và hồ sơ người dùng. Schema có đủ tám bảng theo `ktpm-chatroom`.
 
----
+Nghiệp vụ phòng chat thuộc giai đoạn 2; tin nhắn, file/avatar, Socket.IO và giao diện mới thuộc giai đoạn 3; Locust thuộc giai đoạn 4. Frontend chat đôi cũ trong `public/` được giữ để tham khảo nhưng không phục vụ qua backend mới vì phụ thuộc API JWT đã bỏ. `/` hiện trả 404; dùng `/api-docs` để thử API.
 
-## Tính năng chính
+Lộ trình và tên chuẩn: [docs/refactor](docs/refactor/00_TU_KHOA_VA_QUY_TAC.md). Các tài liệu cloud ngoài thư mục này là cải tiến về sau. Không chuyển dữ liệu hoặc áp migration mới lên MySQL cũ.
 
-- **Xác thực & Bảo mật:** Đăng ký, đăng nhập tài khoản, mã hóa mật khẩu (`bcryptjs`) và xác thực API bằng **JWT (JSON Web Token)**.
-- **Nhắn tin thời gian thực (Real-time Messaging):** Gửi và nhận tin nhắn tức thì thông qua kết nối WebSocket (**Socket.IO**).
-- **Quản lý cuộc trò chuyện:** Quản lý danh sách hộp thoại chat (`ChatBox`), lưu vết tin nhắn cũ (`Message`), cập nhật trạng thái tin nhắn (đã đọc/chưa đọc).
-- **Giao diện Web Client:** Giao diện web trực quan sẵn có trong thư mục `public/`.
-- **Tài liệu API tự động (Swagger):** Tra cứu và kiểm thử các RESTful API dễ dàng tại `/api-docs`.
-- **Kiểm thử tự động (Testing):** Tích hợp bộ unit test với **Jest** và **Supertest**.
+## Chạy backend tại máy
 
----
+Cần Node.js 24 (có thể dùng `nvm use`) và Docker Compose để chạy PostgreSQL 16. Thao tác dưới đây dùng database phát triển mới `messenger_dev`.
 
-## Công nghệ sử dụng (Tech Stack)
+```bash
+cp .env.example .env
+# Sửa POSTGRES_PASSWORD và DATABASE_URL trong .env cho khớp nhau.
+# Node chạy trên host: URL dùng 127.0.0.1:5432.
+docker compose up -d db
+npm ci
+npm run db:generate
+npm run db:deploy
+# Seed không tự đọc .env: chỉ nhận URL đích được chỉ định rõ.
+SEED_DATABASE_URL='postgresql://messenger:<password>@127.0.0.1:5432/messenger_dev' npm run seed
+npm start
+```
 
-- **Backend:** Node.js (v18+), Express.js v5
-- **Real-time Engine:** Socket.IO v4
-- **Database & ORM:** MySQL / MariaDB, Prisma ORM v7
-- **Authentication:** JSON Web Token (`jsonwebtoken`), `bcryptjs`
-- **Documentation:** Swagger UI Express, Swagger JSDoc
-- **Testing:** Jest, Supertest
-- **Development Tools:** Nodemon, Dotenv
+Thay `<password>` bằng mật khẩu development đã đặt; các ký tự đặc biệt trong URL cần percent-encode. Không đưa URL/token thật vào Git. `.env` cũ dùng MySQL phải được thay trước khi chạy; backend từ chối URL khác PostgreSQL.
 
----
+- Health: `http://localhost:3000/api/health` → text `OK`, chỉ kiểm HTTP.
+- Swagger UI: `http://localhost:3000/api-docs`.
+- OpenAPI JSON: `http://localhost:3000/api-docs.json`.
+- Demo sau seed: xem tài khoản/mật khẩu development trong [prisma/seed.js](prisma/seed.js); không seed môi trường production.
 
-## Cấu trúc thư mục dự án
+Tạo migration tiếp theo trên database development bằng `npm run db:migrate -- --name <ten>`. Startup không tự migrate. `db:deploy` có thể chạy lại và chỉ áp migration còn thiếu; không dùng `db push` thay migration.
+
+## Chạy cả app và database bằng Docker
+
+`.env.example` dành cho Node chạy trên host. Với app ở container, chỉ rõ `DATABASE_URL` có hostname `db` thay vì `127.0.0.1`, cùng database/user/password của dịch vụ PostgreSQL:
+
+```bash
+# POSTGRES_* được đọc từ .env. DATABASE_URL dưới đây ghi đè URL host trong .env.
+export DATABASE_URL='postgresql://messenger:<password>@db:5432/messenger_dev'
+docker compose up -d db
+docker compose build app
+docker compose run --rm app npm run db:deploy
+docker compose up -d app
+```
+
+Volume PostgreSQL giữ dữ liệu giữa các lần chạy. `docker compose down` dừng dịch vụ; chỉ xóa volume nếu chủ động muốn hủy database development. Tách lệnh migrate khỏi khởi động app. `SIGINT`/`SIGTERM` dừng nhận HTTP và đóng Prisma cùng pool PostgreSQL.
+
+## Cấu hình
+
+| Biến | Hành vi |
+| --- | --- |
+| `DATABASE_URL` | Bắt buộc URL PostgreSQL, không có credential fallback |
+| `NODE_ENV` | `development` (mặc định), `test`, `production` |
+| `PORT` | Mặc định 3000, integer 1..65535 |
+| `SESSION_TTL_SECONDS` | Mặc định 86400, integer 1..31536000; có thể giảm để kiểm hết hạn |
+| `UPLOAD_ROOT` | Mặc định `./storage`; giai đoạn 1 chưa upload hoặc phục vụ file |
+| `CORS_ORIGINS` | CSV origin http(s) chính xác, ví dụ `http://localhost:5500`; mặc định cùng origin |
+| `POSTGRES_DB/USER/PASSWORD` | Cấu hình Compose, không thay thế `DATABASE_URL` trong Node |
+
+## API giai đoạn 1
+
+| Method | Endpoint | Xác thực / kết quả |
+| --- | --- | --- |
+| GET | `/api/health` | Public; text `OK` |
+| POST | `/api/auth/register` | `{username,password,displayName?}` → 201 user; không tự đăng nhập |
+| POST | `/api/auth/login` | `{username,password}` → `{sessionId,expiresAt,user}` |
+| POST | `/api/auth/logout` | Bearer; thu hồi đúng session, trả `{}` |
+| GET | `/api/auth/me` | Bearer; user hiện tại |
+| GET | `/api/user/:id` | Hồ sơ public; token nếu gửi phải hợp lệ |
+| PATCH | `/api/user/me` | Bearer; ít nhất một trường `displayName`, `presence`, `statusText` |
+
+Thành công dùng `{data: ...}`, lỗi dùng `{error:{code,message}}`. `UserDTO` gồm `id,username,displayName,avatarUrl,presence,statusText`; không lộ hash, đường dẫn file hoặc session khác. Presence là `ONLINE/OFFLINE/AWAY/BUSY`, effective `OFFLINE` khi không còn phiên hợp lệ. `statusText: null` hoặc chuỗi trống xóa trạng thái.
+
+Username được kiểm raw tối đa 32 code point rồi trim/lowercase, khớp `[a-z0-9_.]{3,32}`. Mật khẩu không trim, tối thiểu 6 code point và tối đa 72 byte UTF-8; bcrypt cost 10. Display name raw tối đa 64 code point rồi trim, không rỗng; status raw tối đa 128 code point. Từ chối trường dư/sai kiểu, NUL trong text lưu database và UTF-16 không hợp lệ; mật khẩu giữ NUL hợp lệ. JSON request giai đoạn 1 tối đa 64 KiB.
+
+Client gửi `Authorization: Bearer <sessionId>`. Đây là UUID v4 opaque lưu PostgreSQL, không phải JWT. Mỗi login tạo phiên độc lập; logout/hết hạn một phiên không vô hiệu hóa các phiên khác. Chưa có kết nối socket trong giai đoạn 1; hook thu hồi/expiry đã sẵn sàng để nối ở giai đoạn 3.
+
+## Kiểm thử
+
+```bash
+npm run test:unit
+
+# Dùng DB test độc lập, tuyệt đối không trỏ tới messenger_dev.
+# Tạo DB bằng user PostgreSQL được chỉ định, ví dụ cho Compose development:
+docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" messenger_test'
+TEST_DATABASE_URL='postgresql://messenger:<password>@127.0.0.1:5432/messenger_test' \
+TEST_UPLOAD_ROOT='./.test-storage/phase1' \
+npm run test:integration
+```
+
+Integration tests bắt buộc `TEST_DATABASE_URL` có tên database kết thúc `_test`, `TEST_UPLOAD_ROOT` riêng, và chỉ reset dữ liệu trong database đó. Helper tự áp migration; không dùng `.env` làm URL test dự phòng. Bộ test dùng PostgreSQL thật cho constraints, rollback và cạnh tranh transaction. `npm test` chạy cả unit và integration, do đó cũng cần hai biến test.
+
+Seed chỉ nhận `SEED_DATABASE_URL` có tên database kết thúc `_dev`, từ chối `NODE_ENV=production`, upsert user/credential trong transaction và chạy lại không tạo bản sao. Seed không tạo phòng hoặc session, không reset database và không đổi mật khẩu demo đã tồn tại.
+
+## Cấu trúc
 
 ```text
-messenger/
-├── prisma/                  # Prisma Schema, Migrations & Seed data
-│   ├── schema.prisma        # Định nghĩa các model (User, ChatBox, Message)
-│   └── seed.js              # Script khởi tạo dữ liệu mẫu
-├── public/                  # Web Client Static (HTML, CSS, JS)
-├── src/
-│   ├── api/                 # Tầng API: Controllers, Routes, Middlewares
-│   ├── config/              # Cấu hình Prisma, Swagger, ...
-│   ├── core/                # Tầng nghiệp vụ: Repositories & Services
-│   ├── socket/              # Socket.IO Event Handlers
-│   ├── app.js               # Khởi tạo Express App & Dependency Injection
-│   └── server.js            # Khởi tạo HTTP Server & Socket Server
-├── tests/                   # Thư mục kiểm thử (Unit / Integration tests)
-├── .env                     # Biến môi trường
-├── package.json
-└── README.md
+src/app.js                 Express factory, không mở cổng/pool
+src/dependencies.js        Composition root và dependency injection
+src/server.js              Connect/listen/shutdown
+src/config/                Config, Prisma factory, OpenAPI
+src/api/                   HTTP adapters và middleware
+src/core/                  Service, repository, validation, DTO, transaction
+prisma/                    Schema PostgreSQL, migration, seed
+tests/                    Unit + PostgreSQL integration
 ```
-
----
-
-## Cài đặt & Khởi chạy
-
-### 1. Phụ thuộc (Prerequisites)
-
-- **Node.js** (Phiên bản 18 trở lên)
-- **MySQL / MariaDB** đã được cài đặt và khởi chạy.
-
-### 2. Cài đặt các gói phụ thuộc
-
-```bash
-npm install
-```
-
-### 3. Cấu hình biến môi trường (`.env`)
-
-Tạo hoặc chỉnh sửa file `.env` tại thư mục gốc của dự án:
-
-```env
-PORT=3000
-DATABASE_URL="mysql://root:password@localhost:3306/messenger_db?allowPublicKeyRetrieval=true"
-JWT_SECRET="your_jwt_secret_key"
-```
-
-### 4. Khởi tạo Cơ sở dữ liệu (Database Migration & Seed)
-
-Đẩy schema vào cơ sở dữ liệu và tạo dữ liệu mẫu:
-
-```bash
-# Đẩy schema lên database
-npm run db:push
-
-# Tạo dữ liệu mẫu (Seed)
-npm run seed
-```
-
-### 5. Khởi chạy ứng dụng
-
-- **Chế độ phát triển (Development):**
-  ```bash
-  npm run dev
-  ```
-
-- **Chế độ sản xuất (Production):**
-  ```bash
-  npm start
-  ```
-
-Sau khi khởi chạy thành công, truy cập:
-- **Web Client:** [http://localhost:3000](http://localhost:3000)
-- **Tài liệu Swagger API:** [http://localhost:3000/api-docs](http://localhost:3000/api-docs)
-
----
-
-## Kiểm thử (Testing)
-
-Chạy các bài unit test tự động bằng Jest:
-
-```bash
-npm test
-```
-
----
-
-## Danh sách REST API chính
-
-| Phương thức | Endpoint | Mô tả | Yêu cầu Auth |
-| :--- | :--- | :--- | :---: |
-| **POST** | `/api/auth/register` | Đăng ký tài khoản mới | ❌ |
-| **POST** | `/api/auth/login` | Đăng nhập hệ thống | ❌ |
-| **GET** | `/api/users` | Lấy danh sách người dùng | ✅ |
-| **GET** | `/api/messages/:chatBoxId` | Lấy lịch sử tin nhắn trong cuộc trò chuyện | ✅ |
-| **POST** | `/api/messages` | Gửi tin nhắn mới qua HTTP API | ✅ |
-
-*Xem chi tiết toàn bộ danh sách API và tham số tại giao diện `/api-docs`.*
-
----
-
-## Đóng góp
-
-Mọi đóng góp (Issue, Pull Request) đều được hoan nghênh. Vui lòng tạo issue trước khi tạo PR để thảo luận về thay đổi.
-
----
-
-## Giấy phép (License)
-
-Dự án phát hành theo giấy phép [ISC](LICENSE).

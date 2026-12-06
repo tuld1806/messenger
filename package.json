@@ -1,17 +1,22 @@
 {
   "name": "messenger",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "test": "jest tests/unit",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
     "seed": "node prisma/seed.js",
-    "db:push": "prisma db push",
-    "db:generate": "prisma generate"
+    "test:unit": "jest --runInBand tests/unit",
+    "test:integration": "jest --runInBand tests/integration",
+    "test": "npm run test:unit && npm run test:integration"
   },
   "jest": {
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "testTimeout": 30000,
+    "clearMocks": true
   },
   "repository": {
     "type": "git",
@@ -24,24 +29,27 @@
     "url": "https://github.com/tuld1806/messenger/issues"
   },
   "homepage": "https://github.com/tuld1806/messenger#readme",
-  "description": "",
+  "description": "Messenger room-chat base: Node.js, PostgreSQL and database sessions",
   "devDependencies": {
-    "jest": "^30.5.2",
-    "nodemon": "^3.1.14",
-    "prisma": "^7.10.0",
-    "supertest": "^7.3.0"
+    "jest": "30.5.2",
+    "nodemon": "3.1.14",
+    "prisma": "7.10.1",
+    "supertest": "7.3.0"
   },
   "dependencies": {
-    "@prisma/adapter-mariadb": "^7.10.0",
-    "@prisma/client": "^7.10.0",
-    "bcryptjs": "^3.0.3",
-    "cors": "^2.8.6",
-    "dotenv": "^18.0.3",
-    "express": "^5.2.1",
-    "jsonwebtoken": "^9.0.3",
-    "mariadb": "^3.5.4",
-    "socket.io": "^4.8.4",
-    "swagger-jsdoc": "^6.3.0",
-    "swagger-ui-express": "^5.0.1"
+    "@prisma/client": "7.10.1",
+    "bcryptjs": "3.0.3",
+    "cors": "2.8.6",
+    "dotenv": "18.0.3",
+    "express": "5.2.1",
+    "socket.io": "4.8.4",
+    "swagger-ui-express": "5.0.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "pg": "8.16.3"
+  },
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=24.0.0 <25"
   }
 }

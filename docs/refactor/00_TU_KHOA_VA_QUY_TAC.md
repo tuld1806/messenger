@@ -1,0 +1,164 @@
+# Bảng tra cứu tích lũy và quy tắc refactor
+
+**Trạng thái:** đã nghiệm thu giai đoạn 1 ngày 2026-12-06; giai đoạn 2–4 chưa bắt đầu. Các mục trong bảng ghi quyết định thiết kế, không xác nhận tính năng hoặc kiểm thử đã hoàn thành.
+
+## 1. Mục đích và cách đọc
+
+Bảng này là nơi tra cứu tên chuẩn và hợp đồng của base Messenger. Bảng phát triển theo tiến độ: khi bắt đầu một giai đoạn, bổ sung những mục cần dùng của giai đoạn đó **trước khi viết mã**. Không điền sẵn toàn bộ tên module, DTO, API hoặc sự kiện của các giai đoạn chưa bắt đầu.
+
+Bảng hiện đăng ký quyết định chung và hợp đồng cần dùng của giai đoạn 1. Các quyết định nghiệp vụ/API đã ghi trong tài liệu giai đoạn vẫn là đầu vào thiết kế cần tuân theo; chưa có hàng tra cứu không có nghĩa được tự đổi yêu cầu đó. Việc mở giai đoạn là rà soát, bổ sung và chuẩn hóa bảng từ tài liệu đã có, không thiết kế lại từ đầu.
+
+Mục tiêu là thống nhất tên, hợp đồng và hành vi qua các lần triển khai. Không yêu cầu mỗi lần sinh cùng văn bản mã. UUID/session token trong ứng dụng vẫn cần nguồn ngẫu nhiên phù hợp, thời gian thực vẫn được lấy đúng chức năng; chỉ fixture, clock và thứ tự kiểm thử cần kiểm soát để tái lập kết quả.
+
+Tài liệu này không phải giai đoạn thứ năm. [AGENTS.md](../../AGENTS.md) quy định cách agent sử dụng bảng và các quy tắc bên dưới.
+
+## 2. Tiến độ và phạm vi bổ sung
+
+Tiến độ triển khai được theo dõi riêng với việc đăng ký thuật ngữ. Chỉ đổi trạng thái khi thực sự bắt đầu hoặc nghiệm thu giai đoạn; cập nhật tài liệu không tự động thay trạng thái.
+
+| Giai đoạn | Trạng thái triển khai | Nội dung phải đăng ký khi bắt đầu | Bằng chứng khi kết thúc |
+| --- | --- | --- | --- |
+| [GĐ1 — Nền tảng/database/xác thực](01_NEN_TANG_DATABASE_VA_XAC_THUC.md) | `HOAN_THANH` | Mapping tám bảng và model/field; module auth/profile/nền tảng; DTO/mã lỗi; cấu hình, script và hợp đồng dùng chung | [128 test, migration/seed/diff và Docker smoke](01_NEN_TANG_DATABASE_VA_XAC_THUC.md#ket-qua-giai-doan-1); giới hạn audit ghi rõ trong báo cáo |
+| [GĐ2 — Phòng/thành viên/quyền](02_PHONG_CHAT_VA_PHAN_QUYEN.md) | `CHUA_BAT_DAU` | Module, DTO/API phòng và membership; quyền/trạng thái; invite; lỗi, sự kiện và audience phòng/thành viên | Chưa có |
+| [GĐ3 — Tin nhắn/file/realtime/UI](03_NHAN_TIN_REALTIME_VA_GIAO_DIEN.md) | `CHUA_BAT_DAU` | Module/DTO/API tin nhắn; cursor, file/avatar và giới hạn; socket command/event/control; tên module UI chính | Chưa có |
+| [GĐ4 — Kiểm thử tải/bàn giao](04_KIEM_THU_TAI_VA_BAN_GIAO.md) | `CHUA_BAT_DAU` | Scenario/fixture Locust, CLI/script, metric, artifact và trạng thái báo cáo | Chưa có |
+
+Trạng thái triển khai sử dụng `CHUA_BAT_DAU`, `DANG_THUC_HIEN`, `HOAN_THANH`. Chỉ đánh dấu `HOAN_THANH` khi đạt tiêu chí nghiệm thu của giai đoạn và dẫn tới kết quả kiểm chứng thực tế. Khi có trở ngại, ghi nội dung và phần chưa kiểm chứng trong bằng chứng; không chuyển thành hoàn thành vì đã viết đủ tài liệu.
+
+<a id="bang-tra-cuu"></a>
+
+## 3. Bảng tra cứu hiện hành
+
+### 3.1. Quy ước đăng ký
+
+- Một mục có ID ổn định `TERM-001`, `TERM-002`, tăng dần. Luôn lấy số lớn nhất đã đăng ký cộng một khi thêm, kể cả mục ngừng dùng; không dựa vào số hàng còn hoạt động.
+- Cột giai đoạn là thời điểm đăng ký lần đầu: `Chung`, `GĐ1`, `GĐ2`, `GĐ3`, `GĐ4`. Giai đoạn sau dùng lại mục cũ, không tạo bản sao để đánh dấu đã đọc.
+- Mỗi hàng ghi từ khóa tiếng Việt/thuật ngữ kỹ thuật, tên chuẩn hoặc giá trị chính xác, tầng sử dụng/mapping và nguồn quyết định. Khi có alias legacy, ghi ngoại lệ ngay trong ý nghĩa/mapping.
+- Với identifier kỹ thuật, phân biệt rõ tên model, field JavaScript, trường DTO, tên bảng/cột SQL, event và config. Một khái niệm có mapping khác tên giữa các tầng là hợp lệ; không dùng nhiều tên tùy ý trong cùng tầng.
+- Khi chốt một DTO/event/API, ghi hoặc dẫn tới shape chính xác, kiểu dữ liệu, nullable/default, status và điều kiện dùng; tên một mình chưa đủ làm hợp đồng.
+- Chỉ đăng ký tên và hợp đồng quan trọng: module chính, model/schema, DTO/API/event/error, constants, cấu hình và scripts. Không bắt đăng ký mọi biến cục bộ, helper private hoặc toàn bộ chữ ký phương thức.
+- Đổi tên giữ nguyên ID và cập nhật lịch sử. Mục ngừng dùng giữ hàng với nhãn `NGUNG_DUNG` và mục thay thế nếu có; không xóa hoặc tái sử dụng ID.
+
+### 3.2. Các mục đã đăng ký
+
+| ID | Giai đoạn bổ sung | Từ khóa/khái niệm | Tên chuẩn hoặc quyết định | Ý nghĩa/mapping | Nguồn quyết định |
+| --- | --- | --- | --- | --- | --- |
+| `TERM-001` | Chung | Backend, runtime, module system | Node.js 24.23.0, JavaScript CommonJS, Express 5.2.1 | Backend giữ Node.js; module trình duyệt theo TERM-005. Runtime `.nvmrc`; dependency chính pin exact và `package-lock.json` ở GĐ1 | [GĐ1, mục 4](01_NEN_TANG_DATABASE_VA_XAC_THUC.md) |
+| `TERM-002` | Chung | Database, ORM | PostgreSQL 16, Prisma 7.10.1 | Database mới theo mô hình `ktpm-chatroom`; mapping đủ tám bảng đăng ký khi mở GĐ1 | [GĐ1, mục 5–6](01_NEN_TANG_DATABASE_VA_XAC_THUC.md) |
+| `TERM-003` | Chung | Realtime, giao tiếp trực tiếp | Socket.IO | Chốt transport này cho base Node.js; tên command/event/payload được bổ sung theo GĐ2–3 | [GĐ3, mục 6](03_NHAN_TIN_REALTIME_VA_GIAO_DIEN.md) |
+| `TERM-004` | Chung | Xác thực, phiên đăng nhập | Session PostgreSQL, hạn 24 giờ | Thu hồi đúng phiên; không giữ JWT làm xác thực của base mới. Token/DTO/config được đăng ký khi mở GĐ1 | [GĐ1, mục 8](01_NEN_TANG_DATABASE_VA_XAC_THUC.md) |
+| `TERM-005` | Chung | Frontend, giao diện web | HTML/CSS/JavaScript modules | JavaScript ES modules ở trình duyệt, không tự chuyển sang React hoặc framework khác | [GĐ3, mục 7](03_NHAN_TIN_REALTIME_VA_GIAO_DIEN.md) |
+| `TERM-006` | Chung | Discord, phòng chat | Phong cách và bố cục Discord; nghiệp vụ phòng chat tham chiếu | Không thêm mô hình server/channel hay cuộc gọi; ghi âm gửi như attachment đã có trong tham chiếu thuộc GĐ3 | [GĐ3, mục 7](03_NHAN_TIN_REALTIME_VA_GIAO_DIEN.md) |
+| `TERM-007` | Chung | Tệp, lưu trữ, URL | Filesystem cục bộ; URL tải file công khai | Giữ cách tải theo URL của tham chiếu, kể cả attachment phòng private; metadata và đường dẫn không đồng nghĩa nhau | [GĐ3, mục 5](03_NHAN_TIN_REALTIME_VA_GIAO_DIEN.md) |
+| `TERM-008` | Chung | Mã nguồn tham chiếu | `ktpm-chatroom` | Giữ nguyên, tiếp tục Git ignore; đọc implementation làm căn cứ, không sao chép ngôn ngữ Java sang backend | [GĐ1, mục 1–2](01_NEN_TANG_DATABASE_VA_XAC_THUC.md) |
+| `TERM-009` | Chung | Kiểm thử tải, baseline | Locust, local và Kaggle, 50/100 user | Đo baseline mới; tên scenario/metric/artifact đăng ký ở GĐ4; chưa có SLO hoặc kết quả chạy của base mới | [GĐ4, mục 5–10](04_KIEM_THU_TAI_VA_BAN_GIAO.md) |
+| `TERM-010` | Chung | Dữ liệu và API cũ | Không yêu cầu chuyển dữ liệu hoặc tương thích API cũ | Được xây lại trên PostgreSQL mới; không cần alias runtime cho ChatBox/JWT/API cũ | [GĐ1, mục 1 và 6](01_NEN_TANG_DATABASE_VA_XAC_THUC.md) |
+| `TERM-011` | Chung | Base và cải tiến tương lai | Một tiến trình Node.js, PostgreSQL, filesystem | Redis, queue, CQRS, object storage, microservices và durable event replay chưa thuộc đợt refactor | [GĐ1, mục 1](01_NEN_TANG_DATABASE_VA_XAC_THUC.md) |
+| `TERM-012` | Chung | Lộ trình, giai đoạn | Bốn giai đoạn; bảng tra cứu tích lũy | Bắt đầu giai đoạn mới thì bổ sung bảng này, giữ các mục đã chốt; tài liệu 00 là tài liệu dùng chung | Quy trình trong tài liệu này và [lộ trình GĐ1](01_NEN_TANG_DATABASE_VA_XAC_THUC.md) |
+
+### 3.3. Hợp đồng giai đoạn 1
+
+Các mapping cột, khóa, nullable, default, FK, check và index chi tiết giữ đúng [GĐ1 mục 5](01_NEN_TANG_DATABASE_VA_XAC_THUC.md). Tên dưới đây là hợp đồng triển khai hiện hành; không bổ sung API nghiệp vụ phòng/tin nhắn trong giai đoạn này.
+
+| ID | Giai đoạn bổ sung | Từ khóa/khái niệm | Tên chuẩn hoặc quyết định | Ý nghĩa/mapping | Nguồn quyết định |
+| --- | --- | --- | --- | --- | --- |
+| `TERM-013` | GĐ1 | User, tài khoản | `User` → `users` | `id→uuid`, `username`, `displayName→display_name`, `avatarPath→avatar_path`, `presence`, `statusText→status_text`; UUID sinh ở ứng dụng | GĐ1 mục 5 |
+| `TERM-014` | GĐ1 | Credential | `UserCredential` → `user_credentials` | `userId→user_uuid` PK/FK, `passwordHash→password_hash`; bcryptjs cost 10, không xuất DTO | GĐ1 mục 5, 8 |
+| `TERM-015` | GĐ1 | Session | `Session` → `sessions` | `id→session_id`, `userId→user_uuid`, `createdAt→created_at`, `expiresAt→expires_at`; ID opaque UUID v4; thời gian BigInt epoch ms | GĐ1 mục 5, 8 |
+| `TERM-016` | GĐ1 | Room, schema | `ChatRoom` → `chat_rooms` | `id→uuid`, `ownerId→owner_uuid`, `name`, `motd`, `avatarPath→avatar_path`, `createdAt→created_at`, `isPublic→is_public`, `inviteCode→invite_code`; chỉ tạo schema | GĐ1 mục 5 |
+| `TERM-017` | GĐ1 | Membership, schema | `RoomMembership` → `room_memberships` | PK `(roomId→room_uuid,userId→user_uuid)`; `joinedAt→joined_at`, `permissionBits→permission_bits`, `statusBits→status_bits`, `isInRoom→is_in_room`; chỉ tạo schema | GĐ1 mục 5 |
+| `TERM-018` | GĐ1 | Message, schema | `ChatMessage` → `chat_messages` | `id→chat_message_uuid`, `sentAt→sent_timestamp`, `senderId→sender_uuid`, `roomId→chat_room_uuid`, `content`; chỉ tạo schema | GĐ1 mục 5 |
+| `TERM-019` | GĐ1 | Attachment list, schema | `ChatMessageAttachment` → `chat_message_attachments` | PK `(messageId→chat_message_uuid,attachmentOrder→attachment_order)`, `attachmentUrl→attachment_url`; không FK tới asset | GĐ1 mục 5 |
+| `TERM-020` | GĐ1 | Asset, schema | `AttachmentAsset` → `attachment_assets` | `id→uuid`, `filePath→file_path`, `originalName→original_name`, `size` BigInt; chỉ tạo schema | GĐ1 mục 5 |
+| `TERM-021` | GĐ1 | Composition, config, database | `createApp`, `createDependencies`, `startServer`, `loadConfig`, `createDatabase` | App nhận dependency, không tự tạo pool/mở cổng; `createDatabase({databaseUrl})` trả `{prisma,close}` đóng cả client/pool; config trả `nodeEnv,port,databaseUrl,sessionTtlSeconds,uploadRoot,corsOrigins` | GĐ1 mục 4 |
+| `TERM-022` | GĐ1 | Service/repository | `AuthService`, `UserService`, `UserRepository`, `SessionRepository` | Service nhận dependency object, repository nhận Prisma và transaction client tùy chọn; auth: `register/login/authenticate/logout/getMe`, user: `getById/updateMe`; authenticate trả `{sessionId,userId,expiresAt}` | GĐ1 mục 4, 8 |
+| `TERM-023` | GĐ1 | Transaction | `createTransactionRunner` | Nhận Prisma, trả hàm chạy callback với transaction client; retry tối đa 3 lần tổng cho `40001/40P01/P2034`, khóa user/room bằng query có tham số trong repository; ID/time tạo ngoài callback | GĐ1 mục 9 |
+| `TERM-024` | GĐ1 | DTO/envelope | `UserDTO`, `toUserDTO`, `toSafeNumber` | UserDTO `{id,username,displayName,avatarUrl,presence,statusText}`; effective OFFLINE khi không có session hợp lệ; chỉ URL asset hợp lệ được xuất từ avatarPath, không lộ đường dẫn; thành công `{data}`, lỗi `{error:{code,message}}`; health text OK | GĐ1 mục 7–8 |
+| `TERM-025` | GĐ1 | Auth HTTP API | `/api/auth/register`, `/login`, `/logout`, `/me` | POST register→201 UserDTO; POST login→200 `{sessionId,expiresAt,user}`; POST logout Bearer→200 `{}`; GET me Bearer→200 UserDTO; input đúng GĐ1 mục 8, từ chối trường dư | GĐ1 mục 8 |
+| `TERM-026` | GĐ1 | User/health HTTP API | `GET /api/user/:id`, `PATCH /api/user/me`, `GET /api/health` | GET user auth tùy chọn; PATCH bắt buộc auth, ít nhất một trường displayName/presence/statusText; statusText nhận string hoặc null để xóa; health không kiểm DB; OpenAPI JSON `/api-docs.json`, UI `/api-docs` | GĐ1 mục 7–8 |
+| `TERM-027` | GĐ1 | Validation/constants | `PRESENCE`, `SESSION_TTL_SECONDS`, `BCRYPT_COST` | Presence ONLINE/OFFLINE/AWAY/BUSY; TTL mặc định 86400, cấu hình 1..31536000 giây; cost 10; username raw tối đa 32 code point rồi trim/lowercase regex 3..32; displayName raw tối đa 64 rồi trim, status raw tối đa 128 rồi trim/null; password >=6 code point và <=72 UTF-8 byte, không trim; text lưu PostgreSQL từ chối U+0000/UTF-16 không hợp lệ, password từ chối UTF-16 không hợp lệ để tránh thay ký tự khi encode UTF-8 | GĐ1 mục 7–8 |
+| `TERM-028` | GĐ1 | Domain error | `AppError` | `AppError(code,message,status)`; mã ổn định `VALIDATION_ERROR`, `INVALID_CREDENTIALS` (401), `USERNAME_TAKEN` (409), `SESSION_REQUIRED/INVALID/EXPIRED` (401), `USER_NOT_FOUND/NOT_FOUND` (404), `PAYLOAD_TOO_LARGE` (413), `TRANSACTION_RETRY_EXHAUSTED` (503), `INTERNAL_ERROR` (500), `ORIGIN_NOT_ALLOWED` (403); không trả lỗi DB/raw stack | GĐ1 mục 7–8 |
+| `TERM-029` | GĐ1 | Environment | `NODE_ENV`, `PORT`, `DATABASE_URL`, `SESSION_TTL_SECONDS`, `UPLOAD_ROOT`, `CORS_ORIGINS`; Compose: `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Theo GĐ1 mục 4; URL PostgreSQL bắt buộc; `.env` chỉ load tại entry/CLI; CORS_ORIGINS CSV exact http(s) origins, mặc định cùng origin; không fallback database hoặc secret. Compose: DB mặc định messenger_dev, user messenger, password bắt buộc; DATABASE_URL phải chỉ đúng host/DB môi trường đang chạy | GĐ1 mục 4 |
+| `TERM-030` | GĐ1 | Scripts/test environment | `db:generate`, `db:migrate`, `db:deploy`, `seed`, `test:unit`, `test:integration`, `test`, `start`, `dev` | Prisma generate/migrate dev/migrate deploy; seed development idempotent; Jest unit + Supertest PostgreSQL integration. `TEST_DATABASE_URL` bắt buộc database tên kết thúc `_test`, `TEST_UPLOAD_ROOT` thư mục test riêng; `SEED_DATABASE_URL` bắt buộc database development tên kết thúc `_dev`, seed từ chối production. Không fallback .env để reset test/seed | GĐ1 mục 6, 11; RULE-005 |
+| `TERM-031` | GĐ1 | Session hook, publisher | `disconnectSession(sessionId, reason)`, `publisher.publish(record)` | Inject hook no-op ở GĐ1, reason `expired` hoặc `logged_out`; lỗi hook sau commit được log an toàn, không trả thất bại giả rollback. Publisher seam nhận `{type,payload,audience}`, chưa phát sự kiện nghiệp vụ trong GĐ1 (USER_UPDATED nối GĐ3) | GĐ1 mục 8–9 và 12 |
+
+Chưa đăng ký API/module nghiệp vụ GĐ2–4. Mapping schema của chúng đã chốt ở GĐ1 để tạo migration đủ tám bảng.
+
+
+<a id="quy-trinh-giai-doan"></a>
+
+## 4. Quy trình cập nhật theo giai đoạn
+
+### 4.1. Khi bắt đầu triển khai
+
+1. Xác định giai đoạn từ yêu cầu công việc; đọc bảng hiện hành, quy tắc và tài liệu giai đoạn. Giữ nguyên các quyết định người dùng đã thống nhất, không hỏi lại.
+2. Rà soát các tên/hợp đồng sẽ cần trong giai đoạn đó: những gì đã có thì dẫn lại ID cũ; chỉ thêm mục mới cho phần còn thiếu.
+3. Chuẩn hóa tên còn dự kiến trong kế hoạch. Với tên thông thường không đổi nghiệp vụ, tự chọn nhất quán theo quy ước; không coi việc ghi nhận quyết định là bước phải xin người dùng duyệt từng tên.
+4. Ghi mục mới vào bảng trước khi viết mã sử dụng chúng, gồm mapping, shape/default/giới hạn cần thiết và nguồn ở đúng tài liệu. Phần giai đoạn sau chưa cần dùng giữ trong kế hoạch, không chốt sớm toàn bộ.
+5. Nếu mục mới mâu thuẫn với mục cũ, xử lý mâu thuẫn trước khi triển khai phần bị ảnh hưởng. Giữ hợp đồng đã chốt; chỉ hỏi khi có lựa chọn ảnh hưởng phạm vi/dữ liệu/hành vi chưa được yêu cầu quyết định. Nếu yêu cầu hiện hành đã cho phép đổi, ghi lịch sử và tiếp tục, không xin xác nhận lại.
+6. Cập nhật trạng thái giai đoạn thành `DANG_THUC_HIEN` khi bắt đầu công việc triển khai; việc chỉ bổ sung hướng dẫn hoặc khung tài liệu không được tính là bắt đầu viết base.
+
+### 4.2. Trong khi triển khai
+
+Dùng bảng hiện hành khi tạo module/DTO/schema hoặc adapter mới. Bổ sung hợp đồng phát sinh trong giai đoạn ngay trước khi viết phần đó; không đợi tới giai đoạn kế tiếp. Tên biến cục bộ/helper và chi tiết thuật toán nội bộ được tự quyết nếu không thay hợp đồng hoặc vi phạm quy tắc.
+
+Khi sửa một mục, cập nhật hàng hiện hành và lịch sử cùng thay đổi, rồi đồng bộ các tài liệu, mã và test bị ảnh hưởng. Không giữ hai tên chuẩn đồng thời để tránh sửa call site. Tên legacy chỉ được xuất hiện trong phần giải thích/nguồn đối chiếu hoặc chuyển đổi được ghi rõ.
+
+Không tạo bảng thuật ngữ riêng trong từng giai đoạn. Các bảng API/DTO chi tiết ở tài liệu giai đoạn là nguồn shape cần dẫn tới; ID và tên hiện hành được tra thống nhất tại đây. Đây là tài liệu hướng dẫn và nguồn hợp đồng; mức tuân thủ còn phải được chứng minh bằng kiểm thử, không chỉ bằng việc agent đã đọc.
+
+### 4.3. Khi kết thúc giai đoạn
+
+- Đối chiếu module, schema, DTO/API, error code, event/config/script thực tế với các mục đã đăng ký và tiêu chí nghiệm thu.
+- Kiểm tra ID/tên duy nhất, mapping đúng và không có alias ngoài hợp đồng. Ghi thay đổi thực tế phát sinh vào lịch sử.
+- Ghi các test đã chạy, kết quả, môi trường và phần chưa kiểm chứng trong tài liệu giai đoạn hoặc báo cáo liên quan; bảng thuật ngữ không thay cho báo cáo test.
+- Chỉ chuyển sang `HOAN_THANH` khi đủ bằng chứng nghiệm thu. Bàn giao mục dùng lại và hợp đồng còn dự kiến cho giai đoạn tiếp theo.
+
+<a id="quy-tac-bat-buoc"></a>
+
+## 5. Quy tắc bắt buộc
+
+Các quy tắc sau áp dụng cho đợt refactor base. Chi tiết tên và hợp đồng được đăng ký theo đúng giai đoạn; quy tắc không phải lý do mở rộng phạm vi hoặc hỏi lại các quyết định đã được phép thực hiện.
+
+| ID | Quy tắc phải tuân theo | Nguồn/kiểm chứng |
+| --- | --- | --- |
+| `RULE-001` | Giữ stack, phạm vi và quyết định chung TERM-001–012. Không tự đưa cải tiến cloud vào base hoặc sửa mã tham chiếu | Phạm vi GĐ1–4 |
+| `RULE-002` | Đọc/cập nhật bảng trước khi viết phần mới; dùng tên/mapping đã đăng ký. Giữ ID qua rename, ghi lịch sử và không tạo alias runtime tùy ý | Quy trình mục 3–4; review hợp đồng |
+| `RULE-003` | Controller/socket chỉ là adapter; service giữ nghiệp vụ và transaction, repository giữ truy cập Prisma; inject dependency, không truyền req/res/socket vào service | GĐ1 mục 4, GĐ3 mục 2; unit/integration test |
+| `RULE-004` | Giữ mapping database đã chốt khi mở GĐ1; ID UUID, thời gian epoch milliseconds. Kiểm safe integer khi xuất BigInt, không trả Prisma row/hash/path nội bộ | GĐ1 mục 5, 7; schema/serializer test |
+| `RULE-005` | Tái tạo schema bằng migration; seed/test/load chỉ dùng database/file root được chỉ định, không fallback hoặc reset nhầm dữ liệu phát triển | GĐ1 mục 6, GĐ4 mục 3 và 7 |
+| `RULE-006` | DTO/envelope/error code dùng chung; kiểm kiểu nghiêm ngặt, giới hạn Unicode code point trên raw input trước trim; password kiểm byte bcrypt và không trim | GĐ1 mục 7–8, GĐ2 mục 4, GĐ3 mục 3–4 |
+| `RULE-007` | Session DB hết hạn/thu hồi phải chặn HTTP và socket, ngắt đúng phiên, giữ phiên khác còn hiệu lực. Không log password/token hoặc đưa token vào URL | GĐ1 mục 8, GĐ3 mục 6; session lifecycle tests |
+| `RULE-008` | Backend kiểm active membership, ban/mute và permission cho mỗi command; không dựa vào UI hoặc quyền tại handshake để cấp phép mọi thao tác sau đó | GĐ2 mục 6, GĐ3 mục 4; ma trận quyền |
+| `RULE-009` | Mutation room/member/message dùng chung transaction client, khóa room trước kiểm quyền/write; chỉ retry deadlock/serialization tối đa ba lần tổng, giữ ID/time qua retry | GĐ1 mục 9, GĐ2 mục 7, GĐ3 mục 4; PostgreSQL concurrency tests |
+| `RULE-010` | File I/O và publish ngoài callback retry; commit rồi mới phát, chỉ một nơi publish. Delete room dùng snapshot, leave/kick/ban gồm người bị tác động; không phát dữ liệu trái audience | GĐ2 mục 8, GĐ3 mục 5–6; event/rollback tests |
+| `RULE-011` | Tuân giới hạn/validation file đã chốt; metadata thay đổi cùng transaction DB, file cũ xóa sau commit, file mới có xử lý bù khi ghi DB thất bại; URL công khai không lộ filesystem | GĐ3 mục 5; upload/cleanup failure tests |
+| `RULE-012` | History/search dùng cursor thuộc phòng và thứ tự timestamp/UUID; giữ pagination/limit cùng ngoại lệ members. Không dùng offset hoặc so sánh cursor gây trùng/mất tin | GĐ1 mục 7, GĐ2 mục 5, GĐ3 mục 4.4 |
+| `RULE-013` | UI render dữ liệu an toàn, dedupe message UUID, sessionStorage, kiểm generation khi đổi phòng và resync khi reconnect; không tự resend command chưa rõ kết quả hoặc buffer gửi khi offline | GĐ3 mục 6–7; browser/reconnect tests |
+| `RULE-014` | Kiểm thử/DoD ngay từng giai đoạn. Dùng PostgreSQL thật cho FK, transaction và concurrency; không xem dependency test hoặc mock đã cài là bằng chứng đạt | Mục kiểm thử/DoD của GĐ1–4 |
+| `RULE-015` | Locust dùng fixture/phase/workload chuẩn và tách HTTP, ack, peer delivery. Báo đúng test/kết quả đã chạy, có artifact; không điền số giả hoặc tuyên bố đạt SLO chưa chốt | GĐ4 mục 5–10 |
+
+<a id="lich-su-thay-doi"></a>
+
+## 6. Lịch sử thay đổi bảng và quy tắc
+
+Ghi ngày thực tế của lần cập nhật. Rename/cập nhật contract giữ nguyên ID; ghi giá trị cũ, mới, lý do/nguồn, giai đoạn và phần cần đồng bộ. Không dùng nhật ký này để thay tiến độ triển khai hoặc báo cáo kiểm thử.
+
+| Ngày | Giai đoạn | ID | Cũ | Mới | Lý do/nguồn và phạm vi đồng bộ |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-06 | Chung | TERM-001–012, RULE-001–015 | Chưa có bảng tích lũy/hướng dẫn agent ở gốc | Quyết định chung, khung bổ sung theo giai đoạn và quy tắc bắt buộc | Theo yêu cầu bảng phát triển ở đầu mỗi giai đoạn; thêm AGENTS và hướng dẫn đầu bốn tài liệu; chưa thay mã ứng dụng |
+| 2026-12-06 | GĐ1 | TERM-001–002, TERM-013–031 | Chung chưa pin patch; chưa có mục GĐ1 | Node 24.23.0 / Express 5.2.1 / Prisma 7.10.0; schema, module, DTO/API/lỗi, validation, config, script, hook GĐ1 | Đăng ký trước code; seed/test dùng URL riêng có hậu tố database, PATCH statusText nullable để xóa. Compose POSTGRES_* chỉ cấu hình hạ tầng, không fallback app URL |
+
+| 2026-12-06 | GĐ1 | TERM-002 | Prisma CLI/client/adapter 7.10.0 | Prisma CLI/client/adapter 7.10.1; cập nhật transitive patch trong lockfile | Audit dependency phát hiện advisory ở lock cũ; giữ cùng major, generate lại và chạy lại kiểm thử/build |
+
+| 2026-12-06 | GĐ1 | TERM-027 | Chưa mô tả ký tự không lưu được | Từ chối NUL trong text DB và UTF-16 không hợp lệ; password giữ NUL hợp lệ và không trim | PostgreSQL varchar không lưu NUL, UTF-8 encoding không được âm thầm thay surrogate; trả 400 thay vì lỗi DB/đổi nội dung |
+
+| 2026-12-06 | GĐ1 | TERM-013–031 | Đang triển khai | Đã đối chiếu implementation, 128 test đạt, migration/seed/diff và Docker smoke đạt | Hoàn thành GĐ1, giữ GĐ2–4 chưa bắt đầu; giới hạn và advisory còn lại ghi trong báo cáo GĐ1 |
+
+## 7. Checklist duy trì tài liệu
+
+- [ ] Khi thực sự mở giai đoạn: bổ sung mục cần dùng trước code, giữ/reuse ID cũ và dẫn đúng nguồn quyết định.
+- [ ] Không đăng ký trước toàn bộ tên của giai đoạn chưa bắt đầu, không tự bỏ yêu cầu đã được thống nhất.
+- [ ] Tên hiện hành có một cách dùng trong mỗi tầng; rename có lịch sử, không tái sử dụng ID ngừng dùng.
+- [ ] Mỗi thay đổi contract được đồng bộ với tài liệu, mã và test liên quan trong phạm vi công việc.
+- [ ] Ghi tiến độ và bằng chứng triển khai riêng; các hàng tra cứu không khẳng định tính năng đã hoạt động.
+- [ ] Kiểm tra liên kết, Markdown, ID và các quyết định chung khi bàn giao.
