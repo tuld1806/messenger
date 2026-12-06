@@ -1,12 +1,12 @@
 # Bảng tra cứu tích lũy và quy tắc refactor
 
-**Trạng thái:** đã nghiệm thu giai đoạn 1 ngày 2026-12-06; giai đoạn 2–4 chưa bắt đầu. Các mục trong bảng ghi quyết định thiết kế, không xác nhận tính năng hoặc kiểm thử đã hoàn thành.
+**Trạng thái:** đã nghiệm thu giai đoạn 1–2 ngày 2026-12-06; giai đoạn 3–4 chưa bắt đầu. Các mục trong bảng ghi quyết định thiết kế, không xác nhận tính năng hoặc kiểm thử đã hoàn thành.
 
 ## 1. Mục đích và cách đọc
 
 Bảng này là nơi tra cứu tên chuẩn và hợp đồng của base Messenger. Bảng phát triển theo tiến độ: khi bắt đầu một giai đoạn, bổ sung những mục cần dùng của giai đoạn đó **trước khi viết mã**. Không điền sẵn toàn bộ tên module, DTO, API hoặc sự kiện của các giai đoạn chưa bắt đầu.
 
-Bảng hiện đăng ký quyết định chung và hợp đồng cần dùng của giai đoạn 1. Các quyết định nghiệp vụ/API đã ghi trong tài liệu giai đoạn vẫn là đầu vào thiết kế cần tuân theo; chưa có hàng tra cứu không có nghĩa được tự đổi yêu cầu đó. Việc mở giai đoạn là rà soát, bổ sung và chuẩn hóa bảng từ tài liệu đã có, không thiết kế lại từ đầu.
+Bảng hiện đăng ký quyết định chung và hợp đồng cần dùng của giai đoạn 1–2. Các quyết định nghiệp vụ/API đã ghi trong tài liệu giai đoạn vẫn là đầu vào thiết kế cần tuân theo; chưa có hàng tra cứu không có nghĩa được tự đổi yêu cầu đó. Việc mở giai đoạn là rà soát, bổ sung và chuẩn hóa bảng từ tài liệu đã có, không thiết kế lại từ đầu.
 
 Mục tiêu là thống nhất tên, hợp đồng và hành vi qua các lần triển khai. Không yêu cầu mỗi lần sinh cùng văn bản mã. UUID/session token trong ứng dụng vẫn cần nguồn ngẫu nhiên phù hợp, thời gian thực vẫn được lấy đúng chức năng; chỉ fixture, clock và thứ tự kiểm thử cần kiểm soát để tái lập kết quả.
 
@@ -19,7 +19,7 @@ Tiến độ triển khai được theo dõi riêng với việc đăng ký thu�
 | Giai đoạn | Trạng thái triển khai | Nội dung phải đăng ký khi bắt đầu | Bằng chứng khi kết thúc |
 | --- | --- | --- | --- |
 | [GĐ1 — Nền tảng/database/xác thực](01_NEN_TANG_DATABASE_VA_XAC_THUC.md) | `HOAN_THANH` | Mapping tám bảng và model/field; module auth/profile/nền tảng; DTO/mã lỗi; cấu hình, script và hợp đồng dùng chung | [128 test, migration/seed/diff và Docker smoke](01_NEN_TANG_DATABASE_VA_XAC_THUC.md#ket-qua-giai-doan-1); giới hạn audit ghi rõ trong báo cáo |
-| [GĐ2 — Phòng/thành viên/quyền](02_PHONG_CHAT_VA_PHAN_QUYEN.md) | `CHUA_BAT_DAU` | Module, DTO/API phòng và membership; quyền/trạng thái; invite; lỗi, sự kiện và audience phòng/thành viên | Chưa có |
+| [GĐ2 — Phòng/thành viên/quyền](02_PHONG_CHAT_VA_PHAN_QUYEN.md) | `HOAN_THANH` | Module, DTO/API phòng và membership; quyền/trạng thái; invite; lỗi, sự kiện và audience phòng/thành viên | [258 test tổng, PostgreSQL concurrency và Docker smoke](02_PHONG_CHAT_VA_PHAN_QUYEN.md#ket-qua-giai-doan-2) |
 | [GĐ3 — Tin nhắn/file/realtime/UI](03_NHAN_TIN_REALTIME_VA_GIAO_DIEN.md) | `CHUA_BAT_DAU` | Module/DTO/API tin nhắn; cursor, file/avatar và giới hạn; socket command/event/control; tên module UI chính | Chưa có |
 | [GĐ4 — Kiểm thử tải/bàn giao](04_KIEM_THU_TAI_VA_BAN_GIAO.md) | `CHUA_BAT_DAU` | Scenario/fixture Locust, CLI/script, metric, artifact và trạng thái báo cáo | Chưa có |
 
@@ -82,7 +82,27 @@ Các mapping cột, khóa, nullable, default, FK, check và index chi tiết gi�
 | `TERM-030` | GĐ1 | Scripts/test environment | `db:generate`, `db:migrate`, `db:deploy`, `seed`, `test:unit`, `test:integration`, `test`, `start`, `dev` | Prisma generate/migrate dev/migrate deploy; seed development idempotent; Jest unit + Supertest PostgreSQL integration. `TEST_DATABASE_URL` bắt buộc database tên kết thúc `_test`, `TEST_UPLOAD_ROOT` thư mục test riêng; `SEED_DATABASE_URL` bắt buộc database development tên kết thúc `_dev`, seed từ chối production. Không fallback .env để reset test/seed | GĐ1 mục 6, 11; RULE-005 |
 | `TERM-031` | GĐ1 | Session hook, publisher | `disconnectSession(sessionId, reason)`, `publisher.publish(record)` | Inject hook no-op ở GĐ1, reason `expired` hoặc `logged_out`; lỗi hook sau commit được log an toàn, không trả thất bại giả rollback. Publisher seam nhận `{type,payload,audience}`, chưa phát sự kiện nghiệp vụ trong GĐ1 (USER_UPDATED nối GĐ3) | GĐ1 mục 8–9 và 12 |
 
-Chưa đăng ký API/module nghiệp vụ GĐ2–4. Mapping schema của chúng đã chốt ở GĐ1 để tạo migration đủ tám bảng.
+### 3.4. Hợp đồng giai đoạn 2
+
+Dùng lại mapping TERM-016–017, session/transaction/DTO của TERM-021–031. Chi tiết hành vi và API giữ đúng [GĐ2 mục 4–8](02_PHONG_CHAT_VA_PHAN_QUYEN.md). Chưa triển khai transport realtime, message/file/UI.
+
+| ID | Giai đoạn bổ sung | Từ khóa/khái niệm | Tên chuẩn hoặc quyết định | Ý nghĩa/mapping | Nguồn quyết định |
+| --- | --- | --- | --- | --- | --- |
+| `TERM-032` | GĐ2 | Quyền bitmask | `ROOM_PERMISSIONS`, `can` | SEND_MESSAGES=1, EDIT_MESSAGES=2, DELETE_MESSAGES=4, KICK_MEMBERS=8, BAN_MEMBERS=16, MANAGE_ROOM=32, MUTE_MEMBERS=64, GRANT_PERMISSIONS=128, ALL=255, DEFAULT_MEMBER=3; can(bits,required) kiểm đủ bit | GĐ2 mục 6.1 |
+| `TERM-033` | GĐ2 | Trạng thái/action | `MEMBER_STATUS`, `MODERATION_ACTIONS` | NONE=0, MUTED=1, BANNED=2; action kick/ban/unban/mute/unmute; inactive không được cấp quyền, banned luôn inactive | GĐ2 mục 6.2–6.4 |
+| `TERM-034` | GĐ2 | Policy dùng lại | `roomPolicy.js`: `requireActiveMember`, `requirePermission`, `requireOwner`, `requireRoomRead`, `requireTarget`, `requireGrant` | Kiểm ban trước active; private read cần active; moderation/grant chặn self/owner, admin khác; chỉ owner transfer/delete, mask toàn phần 0..255 | GĐ2 mục 6 |
+| `TERM-035` | GĐ2 | Service/repository phòng | `RoomService`, `RoomMemberService`, `RoomRepository`, `RoomMembershipRepository`, `createRoomSupport` | Service nhận dependency object; methods RoomService create/listing/mine/overview/previewInvite/update/delete/join/joinByInvite/leave/resetInvite, RoomMemberService list/moderate/setPermissions/transferOwnership; sessionId là đối số đầu, read guest nhận null; repository nhận transaction client; room lock trước session/permission/write | GĐ2 mục 7, 9 |
+| `TERM-036` | GĐ2 | RoomDTO | `toRoomDTO(room,{memberCount,canManage})` | Whitelist id,ownerId,name,motd,avatarUrl,createdAt,isPublic,inviteCode,memberCount; avatarUrl null GĐ2, mã chỉ private manager; createdAt/memberCount kiểm safe Number | GĐ2 mục 4.1 |
+| `TERM-037` | GĐ2 | Membership/overview DTO | `toMembershipDTO(membership,userDTO)`, `RoomOverviewDTO` | Membership whitelist roomId,userId,joinedAt,permissionBits,statusBits,isInRoom,user; overview thêm members tối đa 50 theo joinedAt/userId và viewerMembership active của actor; preview members=[],viewerMembership=null,inviteCode=null | GĐ2 mục 4.1 |
+| `TERM-038` | GĐ2 | Validator phòng | `roomValidation.js`: `validateCreateRoom`, `validateUpdateRoom`, `validateJoinRoom`, `validateLeaveRoom`, `validateResetInvite`, `validateModeration`, `validatePermissions`, `validateTransfer`, `validateLimit`, `validateInviteCode`, `validateAction` | Strict body/unknown keys; name raw64 trim min1, motd raw512 trim default empty; booleans thật; invite raw32 trim ASCII4..32, empty sinh tự động; reason raw512 trim/null; mask integer0..255; limit default50,1..100; text dùng helper GĐ1 reject NUL/UTF16 lỗi | GĐ2 mục 4.2 |
+| `TERM-039` | GĐ2 | Room HTTP API | `/api/chatrooms` | 15 operations/status/body/quyền đúng bảng GĐ2 mục 5; GET listing/overview/invite preview optional auth, mine/members và mọi mutation bắt buộc auth; invalid token không fallback guest; CORS thêm PUT/DELETE | GĐ2 mục 5 |
+| `TERM-040` | GĐ2 | Invite | `createInviteCode`, `inviteLink` | Mặc định randomBytes(12).toString(base64url), phân biệt hoa/thường, unique DB; link /?invite=encodeURIComponent(code), public null; custom conflict kể cả reset mã hiện tại 409; mã cũ được kiểm lại sau room lock; tối đa 3 ứng viên ngẫu nhiên, mỗi ứng viên tối đa 3 lần transaction (trần 9), ID/time command giữ nguyên | GĐ2 mục 6.3, 7.2 |
+| `TERM-041` | GĐ2 | Lỗi phòng | `AppError` dùng lại | 400 INVALID_ACTION/VALIDATION_ERROR; 403 ROOM_ACCESS_DENIED/ROOM_BANNED/PERMISSION_DENIED/OWNER_PROTECTED/OWNER_CANNOT_LEAVE; 404 ROOM_NOT_FOUND/INVITE_NOT_FOUND/MEMBER_NOT_FOUND/USER_NOT_FOUND; 409 ALREADY_JOINED/ALREADY_BANNED/NOT_BANNED/INVITE_CODE_TAKEN; session/retry/500 dùng GĐ1 | GĐ2 mục 4.3 |
+| `TERM-042` | GĐ2 | Event/publish | `ROOM_EVENTS`, `roomEvents.js`: `roomEvent`, `usersEvent`, `publishRoomEffects` | 11 type MEMBER_JOINED/LEFT/KICKED/BANNED/UNBANNED/MUTED/UNMUTED/PERMISSIONS_CHANGED, OWNER_TRANSFERRED, ROOM_UPDATED/DELETED; payload và audience theo GĐ2 mục 8.2; record {type,payload,audience}; room extraUserIds/users userIds dedupe; commit rồi publish, no-op runtime, lỗi log an toàn không đổi kết quả DB; không đăng ký sớm event tương lai | GĐ2 mục 8 |
+| `TERM-043` | GĐ2 | Room cleanup seam | `cleanup.deleteRoom(descriptor)` | Inject no-op; descriptor {roomId,avatarPath,attachmentUrls,assets:[{id,filePath}]} chụp trước cascade; asset nhận diện qua URL /api/assets/UUID, không tự xóa tài nguyên chia sẻ hoặc filesystem ở GĐ2; gọi sau commit, lỗi log an toàn | GĐ2 mục 7.3 |
+| `TERM-044` | GĐ2 | HTTP adapters | `RoomController`, `RoomMemberController`, `createRoomRouter` | Controller delegate đúng method service, không giữ permission/Prisma/publish; route tĩnh đặt trước tham số, success envelope/status đúng TERM-039; OpenAPI dùng schemas Room/Membership/Overview | GĐ2 mục 5, 9 |
+| `TERM-045` | GĐ2 | Kiểm thử phòng | `roomPolicy.test.js`, `roomEvents.test.js`, `roomServices.test.js`, `rooms.test.js`, `roomConcurrency.test.js` | Unit policy/DTO/validator/effects; Supertest PostgreSQL thật; concurrency dùng transaction độc lập/barrier quan sát lock, rollback triggers; chỉ TEST_DATABASE_URL _test qua helper có guard GĐ1 | GĐ2 mục 10; RULE-005/014 |
+
 
 
 <a id="quy-trinh-giai-doan"></a>
@@ -153,6 +173,10 @@ Ghi ngày thực tế của lần cập nhật. Rename/cập nhật contract gi�
 | 2026-12-06 | GĐ1 | TERM-027 | Chưa mô tả ký tự không lưu được | Từ chối NUL trong text DB và UTF-16 không hợp lệ; password giữ NUL hợp lệ và không trim | PostgreSQL varchar không lưu NUL, UTF-8 encoding không được âm thầm thay surrogate; trả 400 thay vì lỗi DB/đổi nội dung |
 
 | 2026-12-06 | GĐ1 | TERM-013–031 | Đang triển khai | Đã đối chiếu implementation, 128 test đạt, migration/seed/diff và Docker smoke đạt | Hoàn thành GĐ1, giữ GĐ2–4 chưa bắt đầu; giới hạn và advisory còn lại ghi trong báo cáo GĐ1 |
+
+| 2026-12-06 | GĐ2 | TERM-032–045 | Chưa đăng ký nghiệp vụ phòng | Đăng ký constants/policy, service/repository, DTO/validation/API/errors, invite/event/audience và cleanup seam trước code | Mở GĐ2 theo yêu cầu; giữ schema GĐ1, session-first service API, room lock trước kiểm quyền; GĐ3–4 chưa bắt đầu |
+
+| 2026-12-06 | GĐ2 | TERM-032–045 | Đang triển khai | Đã đối chiếu implementation: 130 test mới, 258 test tổng đạt; Docker build/migration/HTTP/shutdown đạt | Nghiệm thu GĐ2; unique invite nhận diện từ metadata constraint khi phòng thắng đổi/xóa mã; publisher/cleanup vẫn no-op, GĐ3–4 chưa bắt đầu |
 
 ## 7. Checklist duy trì tài liệu
 

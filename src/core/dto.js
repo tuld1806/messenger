@@ -24,4 +24,21 @@ function toUserDTO(user, { hasActiveSession = false } = {}) {
   };
 }
 
-module.exports = { toSafeNumber, toUserDTO };
+function toRoomDTO(room, {memberCount = 0, canManage = false} = {}) {
+  return {
+    id: room.id, ownerId: room.ownerId, name: room.name, motd: room.motd,
+    avatarUrl: null, createdAt: toSafeNumber(room.createdAt), isPublic: room.isPublic,
+    inviteCode: !room.isPublic && canManage ? room.inviteCode : null,
+    memberCount: toSafeNumber(memberCount),
+  };
+}
+
+function toMembershipDTO(membership, userDTO) {
+  return {
+    roomId: membership.roomId, userId: membership.userId, joinedAt: toSafeNumber(membership.joinedAt),
+    permissionBits: membership.permissionBits, statusBits: membership.statusBits,
+    isInRoom: membership.isInRoom, user: userDTO,
+  };
+}
+
+module.exports = { toSafeNumber, toUserDTO, toRoomDTO, toMembershipDTO };

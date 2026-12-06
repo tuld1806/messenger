@@ -1,8 +1,8 @@
 # Messenger — base Node.js
 
-Giai đoạn 1 triển khai **Node.js 24.23.0 / Express 5.2.1 / Prisma 7.10.1 / PostgreSQL 16**, tài khoản, session lưu database và hồ sơ người dùng. Schema có đủ tám bảng theo `ktpm-chatroom`.
+Base đã triển khai giai đoạn 1–2 với **Node.js 24.23.0 / Express 5.2.1 / Prisma 7.10.1 / PostgreSQL 16**, tài khoản, session lưu database và hồ sơ người dùng. Schema có đủ tám bảng theo `ktpm-chatroom`.
 
-Nghiệp vụ phòng chat thuộc giai đoạn 2; tin nhắn, file/avatar, Socket.IO và giao diện mới thuộc giai đoạn 3; Locust thuộc giai đoạn 4. Frontend chat đôi cũ trong `public/` được giữ để tham khảo nhưng không phục vụ qua backend mới vì phụ thuộc API JWT đã bỏ. `/` hiện trả 404; dùng `/api-docs` để thử API.
+Giai đoạn 2 bổ sung phòng public/private, mã mời, thành viên, moderation và phân quyền bitmask. Tin nhắn, file/avatar, Socket.IO và giao diện mới thuộc giai đoạn 3; Locust thuộc giai đoạn 4. Frontend chat đôi cũ trong `public/` được giữ để tham khảo nhưng không phục vụ qua backend mới vì phụ thuộc API JWT đã bỏ. `/` hiện trả 404; dùng `/api-docs` để thử API.
 
 Lộ trình và tên chuẩn: [docs/refactor](docs/refactor/00_TU_KHOA_VA_QUY_TAC.md). Các tài liệu cloud ngoài thư mục này là cải tiến về sau. Không chuyển dữ liệu hoặc áp migration mới lên MySQL cũ.
 
@@ -55,7 +55,7 @@ Volume PostgreSQL giữ dữ liệu giữa các lần chạy. `docker compose do
 | `NODE_ENV` | `development` (mặc định), `test`, `production` |
 | `PORT` | Mặc định 3000, integer 1..65535 |
 | `SESSION_TTL_SECONDS` | Mặc định 86400, integer 1..31536000; có thể giảm để kiểm hết hạn |
-| `UPLOAD_ROOT` | Mặc định `./storage`; giai đoạn 1 chưa upload hoặc phục vụ file |
+| `UPLOAD_ROOT` | Mặc định `./storage`; giai đoạn 1–2 chưa upload hoặc phục vụ file |
 | `CORS_ORIGINS` | CSV origin http(s) chính xác, ví dụ `http://localhost:5500`; mặc định cùng origin |
 | `POSTGRES_DB/USER/PASSWORD` | Cấu hình Compose, không thay thế `DATABASE_URL` trong Node |
 
@@ -73,9 +73,33 @@ Volume PostgreSQL giữ dữ liệu giữa các lần chạy. `docker compose do
 
 Thành công dùng `{data: ...}`, lỗi dùng `{error:{code,message}}`. `UserDTO` gồm `id,username,displayName,avatarUrl,presence,statusText`; không lộ hash, đường dẫn file hoặc session khác. Presence là `ONLINE/OFFLINE/AWAY/BUSY`, effective `OFFLINE` khi không còn phiên hợp lệ. `statusText: null` hoặc chuỗi trống xóa trạng thái.
 
-Username được kiểm raw tối đa 32 code point rồi trim/lowercase, khớp `[a-z0-9_.]{3,32}`. Mật khẩu không trim, tối thiểu 6 code point và tối đa 72 byte UTF-8; bcrypt cost 10. Display name raw tối đa 64 code point rồi trim, không rỗng; status raw tối đa 128 code point. Từ chối trường dư/sai kiểu, NUL trong text lưu database và UTF-16 không hợp lệ; mật khẩu giữ NUL hợp lệ. JSON request giai đoạn 1 tối đa 64 KiB.
+Username được kiểm raw tối đa 32 code point rồi trim/lowercase, khớp `[a-z0-9_.]{3,32}`. Mật khẩu không trim, tối thiểu 6 code point và tối đa 72 byte UTF-8; bcrypt cost 10. Display name raw tối đa 64 code point rồi trim, không rỗng; status raw tối đa 128 code point. Từ chối trường dư/sai kiểu, NUL trong text lưu database và UTF-16 không hợp lệ; mật khẩu giữ NUL hợp lệ. JSON request tối đa 64 KiB.
 
-Client gửi `Authorization: Bearer <sessionId>`. Đây là UUID v4 opaque lưu PostgreSQL, không phải JWT. Mỗi login tạo phiên độc lập; logout/hết hạn một phiên không vô hiệu hóa các phiên khác. Chưa có kết nối socket trong giai đoạn 1; hook thu hồi/expiry đã sẵn sàng để nối ở giai đoạn 3.
+Client gửi `Authorization: Bearer <sessionId>`. Đây là UUID v4 opaque lưu PostgreSQL, không phải JWT. Mỗi login tạo phiên độc lập; logout/hết hạn một phiên không vô hiệu hóa các phiên khác. Chưa có kết nối socket trong giai đoạn 1–2; hook thu hồi/expiry đã sẵn sàng để nối ở giai đoạn 3.
+
+## API phòng và thành viên — giai đoạn 2
+
+Mọi mutation dùng session Bearer. Listing, public overview và invite preview cho phép guest; nếu gửi token thì token phải hợp lệ. Xem đủ request/response tại `/api-docs` và [hợp đồng GĐ2](docs/refactor/02_PHONG_CHAT_VA_PHAN_QUYEN.md#5-rest-api-cần-triển-khai).
+
+| Method | Endpoint dưới `/api/chatrooms` | Hành vi |
+| --- | --- | --- |
+| POST | `/` | `{name,motd?,isPublic?,inviteCode?}` → 201 phòng + inviteLink |
+| GET | `/listing`, `/mine` | Public listing / các phòng đang tham gia; limit mặc định 50, tối đa 100 |
+| GET | `/:id/overview` | Public guest hoặc private member; tối đa 50 user, memberCount đầy đủ |
+| PATCH / DELETE | `/:id` | Manager sửa name/motd; chỉ owner xóa phòng |
+| GET / POST | `/invite/:code`, `/invite/:code/join` | Preview metadata / join bằng mã hiện tại |
+| POST | `/:id/join`, `/:id/leave` | Join public/private / leave với silentLeave và reason tùy chọn |
+| POST | `/:id/invite-code` | Manager private room reset mã; mã cũ mất hiệu lực |
+| GET | `/:id/members` | Active member; người có BAN_MEMBERS được thấy thêm bản ghi ban |
+| POST | `/:id/members/:userId/:action` | kick, ban, unban, mute, unmute; reason tùy chọn |
+| PUT | `/:id/members/:userId/permissions` | Thay toàn bộ permissionBits 0..255 theo quyền cấp phép |
+| POST | `/:id/transfer-ownership` | Owner chuyển cho newOwnerId đang active |
+
+Private room tự sinh mã nếu thiếu; `inviteLink` dạng `/?invite=<code>` dành cho UI giai đoạn 3. Mã chỉ xuất hiện với active manager; preview và event chung luôn ẩn mã. Public/private được chọn khi tạo và không thay qua PATCH.
+
+Chủ phòng có ALL=255, thành viên mới có SEND_MESSAGES + EDIT_MESSAGES=3. Owner phải chuyển chủ trước khi leave. Ban giữ membership inactive, unban xóa record để user tự join lại; kick/leave xóa record. Chỉ owner được cấp admin, chuyển chủ hoặc xóa phòng. Mọi mutation phòng hiện hữu khóa row phòng, rồi kiểm lại session/quyền trong cùng transaction.
+
+Publisher và cleanup adapter hiện là no-op: API hoạt động nhưng chưa có realtime hoặc xử lý file vật lý. Event được chuẩn bị sau commit; lỗi adapter không đổi kết quả đã commit và được log an toàn. Base chưa có outbox/replay.
 
 ## Kiểm thử
 
@@ -86,7 +110,7 @@ npm run test:unit
 # Tạo DB bằng user PostgreSQL được chỉ định, ví dụ cho Compose development:
 docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" messenger_test'
 TEST_DATABASE_URL='postgresql://messenger:<password>@127.0.0.1:5432/messenger_test' \
-TEST_UPLOAD_ROOT='./.test-storage/phase1' \
+TEST_UPLOAD_ROOT='./.test-storage/phase2' \
 npm run test:integration
 ```
 

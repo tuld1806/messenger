@@ -1,6 +1,6 @@
 # Giai đoạn 2 — Phòng chat, thành viên và phân quyền
 
-**Trạng thái: KẾ HOẠCH, chưa triển khai.** Tài liệu mô tả công việc và tiêu chí nghiệm thu của giai đoạn 2. Các tên module, bài kiểm thử và lệnh bên dưới là đầu ra cần tạo khi thực hiện; tài liệu không xác nhận chúng đã tồn tại hoặc đã chạy thành công.
+**Trạng thái: HOÀN THÀNH GIAI ĐOẠN 2 — 2026-12-06.** Đã triển khai và kiểm chứng; xem [báo cáo nghiệm thu](#ket-qua-giai-doan-2). Hợp đồng TERM-032–045 được đăng ký trước khi sửa mã.
 
 Đầu vào bắt buộc: hoàn thành [giai đoạn 1 — nền tảng, database và xác thực](01_NEN_TANG_DATABASE_VA_XAC_THUC.md). Đầu ra của giai đoạn này được sử dụng trong [giai đoạn 3 — nhắn tin, realtime và giao diện](03_NHAN_TIN_REALTIME_VA_GIAO_DIEN.md), sau đó được kiểm tra xuyên hệ thống trong [giai đoạn 4 — kiểm thử tải và bàn giao](04_KIEM_THU_TAI_VA_BAN_GIAO.md).
 
@@ -8,7 +8,7 @@
 
 Đọc [Bảng tra cứu và quy tắc](00_TU_KHOA_VA_QUY_TAC.md#quy-trinh-giai-doan) cùng các quy tắc bắt buộc trước khi viết code. Ở đầu giai đoạn 2, review và bổ sung/chốt trong bảng tra cứu các mục cần cho rooms, membership, permissions/status, invites, lỗi, events và audience; ghi mapping giữa các tầng, tái sử dụng ID đã có và chỉ thêm ID khi thiếu. Chỉ chốt phần cần cho giai đoạn này.
 
-Giai đoạn 2 **chưa bắt đầu**, hiện mới viết tài liệu. Tên module và chi tiết chưa chốt là **DỰ KIẾN**, cần review và ghi vào bảng tra cứu khi mở giai đoạn. Quyết định nghiệp vụ, API và giá trị đã thống nhất vẫn phải giữ; chưa có hàng tra cứu không cho phép tự đổi yêu cầu.
+Giai đoạn 2 đã bắt đầu; tên module và hợp đồng hiện hành được tra tại TERM-032–045 của bảng dùng chung. Quyết định nghiệp vụ, API và giá trị đã thống nhất vẫn phải giữ; chưa có hàng tra cứu không cho phép tự đổi yêu cầu.
 
 Trước khi đóng giai đoạn, đối chiếu implementation và kết quả kiểm thử với bảng tra cứu; cập nhật các mục liên quan và lịch sử thay đổi nếu tên, mapping hoặc hợp đồng đã đổi.
 
@@ -255,7 +255,7 @@ Chính sách khóa theo phòng cố ý tuần tự hóa mutation trong một ph�
 - Xóa phòng đồng thời mutation: mutation nào lock sau khi phòng bị xóa nhận `ROOM_NOT_FOUND`; không tạo membership/file/message mồ côi.
 - Hai phòng tạo/reset cùng custom invite: unique constraint là lớp bảo vệ cuối; map lỗi Prisma constraint sang 409, không chỉ dựa vào `findUnique` trước write.
 
-Chỉ retry lỗi deadlock/serialization được nhận diện từ Prisma/PostgreSQL, tối đa **3 lần tổng cộng**, rollback transaction cũ trước khi thử lại; hết số lần trả 503 `TRANSACTION_RETRY_EXHAUSTED`. UUID và timestamp của một command được chuẩn bị trước và giữ nguyên qua retry. Không retry validation, 401/403/404, unique conflict hoặc lỗi I/O/publisher. Với mã tự sinh bị trùng, cho phép sinh ứng viên mới với số lần hữu hạn như một nhánh riêng của create/reset; custom code không tự sinh thay thế. Không lồng cơ chế retry khiến số lần thực tế không có giới hạn.
+Chỉ retry lỗi deadlock/serialization được nhận diện từ Prisma/PostgreSQL, tối đa **3 lần tổng cộng**, rollback transaction cũ trước khi thử lại; hết số lần trả 503 `TRANSACTION_RETRY_EXHAUSTED`. UUID và timestamp của một command được chuẩn bị trước và giữ nguyên qua retry. Không retry validation, 401/403/404, unique conflict hoặc lỗi I/O/publisher. Với mã tự sinh bị trùng, thử tối đa 3 ứng viên như một nhánh riêng của create/reset; mỗi ứng viên có tối đa 3 lần thực thi transaction (trần 9), giữ ID/time của command. Custom code chỉ thử một ứng viên và không tự sinh thay thế. Không lồng cơ chế retry khiến số lần thực tế không có giới hạn.
 
 Publisher và thao tác filesystem không được đặt trong callback transaction có retry, tránh phát event/xóa file nhiều lần. Nếu publisher thất bại sau commit, ghi lỗi có type/roomId và giữ kết quả mutation đã commit; client đồng bộ lại bằng REST. Base chưa có outbox/replay nên tài liệu không được hứa event bền vững qua crash.
 
@@ -351,16 +351,16 @@ Mỗi bước hoàn thành phải giữ backend khởi động được. Giai đ
 
 Các bài concurrency dùng connection/transaction độc lập và barrier có kiểm soát, có timeout; tránh test chỉ chạy tuần tự rồi tự gọi đó là concurrent. Test policy/DTO dùng unit test; test lock/FK/unique cần PostgreSQL thật. Không dùng database người dùng hoặc tự reset database development để chạy test.
 
-### 10.2. Các lệnh dự kiến khi triển khai
+### 10.2. Các lệnh kiểm chứng
 
-Các lệnh sau **chưa được chạy như một phần của việc viết kế hoạch**. Khi triển khai, tạo `tests/unit/roomPolicy.test.js`, `tests/unit/roomEvents.test.js`, `tests/integration/rooms.test.js`, `tests/integration/roomConcurrency.test.js`; dùng các script cần xây ở giai đoạn 1. Bảo đảm `DATABASE_URL` cho migration và môi trường test trỏ đúng database riêng trước khi sử dụng.
+Các suite đã triển khai: `tests/unit/roomPolicy.test.js`, `tests/unit/roomEvents.test.js`, `tests/unit/roomServices.test.js`, `tests/integration/rooms.test.js`, `tests/integration/roomConcurrency.test.js`. Dùng script GĐ1; kết quả chạy thực tế ghi ở mục 12. Bảo đảm URL migration/test trỏ đúng database riêng trước khi sử dụng.
 
 ```bash
 # Sau khi đã chọn database development mới và hoàn tất cấu hình giai đoạn 1.
 npm run db:deploy
 npm run db:generate
 
-# Các suite trên là đầu ra dự kiến của giai đoạn này.
+# Cần TEST_DATABASE_URL và TEST_UPLOAD_ROOT riêng cho integration.
 npm run test:unit -- --runInBand
 npm run test:integration -- --runInBand
 ```
@@ -369,16 +369,16 @@ Integration suite phải lấy URL database test từ cấu hình test của gia
 
 ### 10.3. Definition of Done
 
-- [ ] Mọi route mục 5 có validation, auth, status/error code và OpenAPI khớp implementation.
-- [ ] Tạo/xóa/join/moderation/transfer chạy với một transaction service; mọi mutation phòng hiện hữu lock room trước kiểm quyền và write.
-- [ ] Chứng minh owner invariant, ban invariant, unique invite/membership bằng integration tests trên database mới.
-- [ ] Guest/public/private/ban và điều kiện xem invite được kiểm tra ở backend; DTO không lộ đường dẫn file/session/credential.
-- [ ] Có đủ 8 permission bits và 2 status bits; không phát sinh hệ role cứng khác thay thế bitmask của reference.
-- [ ] Silent leave, ban trước join, unban cần join lại, owner transfer và giới hạn admin có tests cụ thể.
-- [ ] Publisher no-op được inject; spy chứng minh event đúng audience và chỉ xuất bản sau commit; không hứa realtime client đã hoạt động.
-- [ ] Có thiết kế cleanup room-delete để giai đoạn 3 xử lý files; không bỏ qua membership ban trong delete.
-- [ ] Backend boot được trên môi trường giai đoạn 1; kết quả kiểm thử thực chạy được ghi lại, hoặc blocker môi trường được nêu rõ.
-- [ ] Không thêm Redis, queue, microservices hay yêu cầu từ tài liệu cloud vào base.
+- [x] Mọi route mục 5 có validation, auth, status/error code và OpenAPI khớp implementation.
+- [x] Tạo/xóa/join/moderation/transfer chạy với một transaction service; mọi mutation phòng hiện hữu lock room trước kiểm quyền và write.
+- [x] Chứng minh owner invariant, ban invariant, unique invite/membership bằng integration tests trên database mới.
+- [x] Guest/public/private/ban và điều kiện xem invite được kiểm tra ở backend; DTO không lộ đường dẫn file/session/credential.
+- [x] Có đủ 8 permission bits và 2 status bits; không phát sinh hệ role cứng khác thay thế bitmask của reference.
+- [x] Silent leave, ban trước join, unban cần join lại, owner transfer và giới hạn admin có tests cụ thể.
+- [x] Publisher no-op được inject; spy chứng minh event đúng audience và chỉ xuất bản sau commit; không hứa realtime client đã hoạt động.
+- [x] Có thiết kế cleanup room-delete để giai đoạn 3 xử lý files; không bỏ qua membership ban trong delete.
+- [x] Backend boot được trên môi trường giai đoạn 1; kết quả kiểm thử thực chạy được ghi lại, hoặc blocker môi trường được nêu rõ.
+- [x] Không thêm Redis, queue, microservices hay yêu cầu từ tài liệu cloud vào base.
 
 ## 11. Rủi ro và nội dung bàn giao
 
@@ -389,3 +389,44 @@ No-op publisher có nghĩa API giai đoạn 2 chưa làm client nhận realtime.
 Bàn giao cho [giai đoạn 3](03_NHAN_TIN_REALTIME_VA_GIAO_DIEN.md): constants/DTO/validator; helper transaction + lock; room/member repositories; API và OpenAPI; publisher record/audience; cleanup descriptor; fixtures owner/admin/member/muted/banned; kết quả tests; danh sách route avatar/message còn phải bổ sung. Giai đoạn 3 phải dùng lại policy và lock khi xử lý message/avatar, không dựng một nhánh authorization khác cho Socket.IO.
 
 Bàn giao cho [giai đoạn 4](04_KIEM_THU_TAI_VA_BAN_GIAO.md): ma trận quyền/guest đã kiểm, concurrency tests tái chạy được, giới hạn list/overview, cách tạo fixture theo API/service, quyết định khóa theo phòng và những metric cần quan sát. Chỉ bắt đầu benchmark 50/100 users sau khi nghiệp vụ và authorization vượt qua test của các giai đoạn 1–3.
+
+
+<a id="ket-qua-giai-doan-2"></a>
+
+## 12. Báo cáo triển khai và kiểm chứng GĐ2 — 2026-12-06
+
+Backend giữ Node.js 24.23.0, Express 5.2.1, Prisma 7.10.1 và PostgreSQL 16. Dùng nguyên tám bảng và migration GĐ1; không cần migration mới hoặc chuyển dữ liệu. TERM-032–045 đã được đăng ký trước khi sửa mã.
+
+### 12.1. Mã đã triển khai
+
+- `RoomService`, `RoomMemberService`, `createRoomSupport`; `RoomRepository`, `RoomMembershipRepository`. Nghiệp vụ create/list/mine/overview/invite/join/leave/delete, moderation, thay mask và chuyển chủ đủ 15 operation HTTP.
+- `roomPolicy.js`, `roomValidation.js`, room/membership DTO và constants 8 bit quyền, 2 bit trạng thái. Input kế thừa kiểm Unicode raw/NUL/UTF-16, whitelist và envelope GĐ1. Count/presence/user được lấy theo batch/include; không query riêng cho từng phần tử.
+- `RoomController`, `RoomMemberController`, `createRoomRouter`; OpenAPI có 21 path tổng cộng, bao gồm 15 operation mới. CORS hỗ trợ PUT/DELETE.
+- Mutation phòng hiện hữu khóa row phòng trước, sau đó khóa user và đọc lại session. Mã invite được kiểm lại sau lock, unique constraint bảo vệ cạnh tranh; trường hợp trùng mã được nhận diện từ metadata constraint để không phụ thuộc việc phòng thắng còn giữ mã cũ.
+- Event room/member và audience được dựng trong transaction, publish sau commit. Leave/kick/ban có target; silent leave chỉ self, reason null; delete dùng snapshot active user. Invite reset không broadcast mã, ROOM_UPDATED luôn mask mã.
+- Cleanup snapshot `{roomId,avatarPath,attachmentUrls,assets:[{id,filePath}]}` lấy trước cascade, adapter gọi sau commit. Với dữ liệu API GĐ1–2, danh sách file rỗng. Publisher/cleanup production vẫn no-op; lỗi sau commit được log an toàn và không đổi thành thất bại giả.
+
+### 12.2. Kết quả chạy
+
+`npm test` đạt **258/258 test**: 6 suite unit (96 test, 18.178 giây) và 4 suite integration (162 test, 102.829 giây). Trong đó GĐ2 bổ sung 130 test (48 unit + 82 integration); bộ GĐ1 được chạy lại trong lượt này.
+
+| Kiểm chứng | Kết quả thực chạy |
+| --- | --- |
+| Unit policy/validation/DTO/events/services | Đạt; kiểm raw Unicode, mask quyền, invite privacy, rollback/retry, ID/time ổn định, adapter sau commit, lỗi adapter/logger và giới hạn collision |
+| API phòng/thành viên | 72 test đạt trên PostgreSQL thật; đủ 15 operation, guest/private/ban, silent leave, moderation/admin/owner, invite reset, rollback create/transfer, cleanup snapshot và dữ liệu nhạy cảm |
+| Cạnh tranh PostgreSQL | 10 test đạt; join/join, join/ban, stale invite sau reset, transfer/leave, transfer/kick, delete/join, logout/expiry khi đang chờ lock, unique invite qua hai transaction insert và SQLSTATE 40001 retry chỉ publish một lần |
+| Regression GĐ1 | 128 test đạt trong cùng lượt npm test; auth/session/profile, schema/FK/check/index/cascade, migration lặp lại và lifecycle |
+| Docker build | `docker build --tag messenger-phase2:local .` thành công, không đổi dependency/lockfile |
+| Docker migration và luồng HTTP | Image cuối áp migration lên database smoke mới; chạy production non-root qua health, register/login, tạo private room/invite preview/join, set permissions, owner protection, mute/ban/unban, transfer, leave/delete và logout |
+| Docker shutdown | SIGTERM dừng HTTP/đóng pool, log server_stopped, exit code 0 |
+| Tài liệu và Git | TERM-001–045 và RULE-001–015 duy nhất, liên kết local hợp lệ, git diff --check đạt; ktpm-chatroom tiếp tục ignored và không bị sửa |
+
+Môi trường kiểm chứng: Node.js 24.23.0; PostgreSQL 16 trong container test tạm, database `messenger_test`; Docker smoke dùng `messenger_phase2_smoke_test` độc lập. `TEST_UPLOAD_ROOT=./.test-storage/phase2`; helper kiểm đúng database/schema trước migration/reset. Không dùng hoặc reset database development. Các container kiểm chứng tạm đã được dọn sau khi hoàn tất; image `messenger-phase2:local` được giữ trên máy.
+
+Log của lượt chạy trong phiên: `/tmp/messenger-phase2-tests-final.log`, `/tmp/messenger-phase2-docker-build.log`, `/tmp/messenger-phase2-docker-migration.log`. Logs là artifact tạm của môi trường, không được commit; các suite được commit để tái chạy bằng các lệnh ở mục 10.2. Không chạy benchmark hoặc đưa số tải vào kết quả GĐ2.
+
+### 12.3. Giới hạn và bàn giao
+
+Socket.IO, message/history/search, upload/download/avatar, UI và xóa file vật lý thuộc GĐ3; Locust thuộc GĐ4. Chưa chạy browser hoặc benchmark tải ở GĐ2. No-op publisher chưa truyền event tới client và base chưa có outbox/replay qua crash. Giữ nguyên giới hạn dependency audit được ghi trong [báo cáo GĐ1](01_NEN_TANG_DATABASE_VA_XAC_THUC.md#ket-qua-giai-doan-1); GĐ2 không thay dependency.
+
+GĐ3 dùng lại policy, room lock, DTO, publisher/audience và cleanup seam; mở rộng việc tham chiếu/xóa asset chia sẻ và xử lý lỗi filesystem trước khi bật adapter thật. Fixture test có owner, admin, member, muted, banned và kiểm chứng unban cần join lại. Các bài concurrency dùng transaction/connection thật và barrier `pg_stat_activity`, không suy luận concurrent từ Promise.all.

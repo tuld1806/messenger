@@ -87,4 +87,4 @@ function validateSessionId(sessionId) {
   return sessionId.toLowerCase();
 }
 
-module.exports = { validateRegister, validateLogin, validateProfile, validateId, validateSessionId };
+module.exports = { validateRegister, validateLogin, validateProfile, validateId, validateSessionId, validateObject, validateText };

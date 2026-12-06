@@ -40,11 +40,11 @@ describe('HTTP composition and error boundary', () => {
     expect(response.headers['content-type']).toMatch(/text\/plain/);
     expect(authService.authenticate).not.toHaveBeenCalled();
   });
-  test('serves the phase-1 OpenAPI and removes old DM endpoints/client', async () => {
+  test('serves the current OpenAPI and removes old DM endpoints/client', async () => {
     const {app} = appWith();
     const spec = (await request(app).get('/api-docs.json').expect(200)).body;
     expect(spec.openapi).toBe('3.0.3');
-    expect(Object.keys(spec.paths)).toHaveLength(7);
+    expect(Object.keys(spec.paths)).toHaveLength(21);
     expect(spec.paths['/api/user/me'].patch.security).toEqual([{bearerSession: []}]);
     expect(spec.components.schemas.User.properties).not.toHaveProperty('passwordHash');
     await request(app).get('/api-docs/').expect(200);
@@ -73,6 +73,10 @@ describe('HTTP composition and error boundary', () => {
     await request(app).get('/api/health').set('Host', 'localhost:3000').set('Origin', 'http://localhost:3000').expect(200);
     const allowed = await request(app).options('/api/auth/login').set('Origin', 'https://web.example').set('Access-Control-Request-Method', 'POST').expect(204);
     expect(allowed.headers['access-control-allow-origin']).toBe('https://web.example');
+    for (const method of ['PUT', 'DELETE']) {
+      const preflight = await request(app).options('/api/chatrooms/example').set('Origin', 'https://web.example').set('Access-Control-Request-Method', method).expect(204);
+      expect(preflight.headers['access-control-allow-methods'].split(',')).toContain(method);
+    }
     expect((await request(app).get('/api/health').set('Origin', 'https://evil.example').expect(403)).body.error.code).toBe('ORIGIN_NOT_ALLOWED');
   });
 });
