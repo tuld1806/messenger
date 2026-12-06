@@ -44,11 +44,12 @@ describe('HTTP composition and error boundary', () => {
     const {app} = appWith();
     const spec = (await request(app).get('/api-docs.json').expect(200)).body;
     expect(spec.openapi).toBe('3.0.3');
-    expect(Object.keys(spec.paths)).toHaveLength(21);
+    expect(Object.keys(spec.paths)).toHaveLength(29);
     expect(spec.paths['/api/user/me'].patch.security).toEqual([{bearerSession: []}]);
     expect(spec.components.schemas.User.properties).not.toHaveProperty('passwordHash');
     await request(app).get('/api-docs/').expect(200);
-    for (const path of ['/', '/api/users', '/api/messages/1']) {
+    await request(app).get('/').expect(200).expect('Content-Type', /html/);
+    for (const path of ['/api/users', '/api/messages/1']) {
       expect((await request(app).get(path).expect(404)).body.error.code).toBe('NOT_FOUND');
     }
   });
@@ -83,7 +84,7 @@ describe('HTTP composition and error boundary', () => {
 
 describe('HTTP and database lifecycle', () => {
   test('importing/building an app does not open a port; start and repeated shutdown close dependencies once', async () => {
-    const dependencies = {prisma: {$connect: jest.fn().mockResolvedValue()}, close: jest.fn().mockResolvedValue(), authService: {}, userService: {}};
+    const dependencies = {prisma: {$connect: jest.fn().mockResolvedValue()}, close: jest.fn().mockResolvedValue(), authService: {}, userService: {}, realtimeDispatcher: {attach: jest.fn()}};
     const runtime = await startServer({config: {...loadConfig(base), port: 0}, dependencies, logger});
     const port = runtime.server.address().port;
     await request(`http://127.0.0.1:${port}`).get('/api/health').expect(200);
@@ -97,7 +98,7 @@ describe('HTTP and database lifecycle', () => {
     expect(dependencies.close).toHaveBeenCalledTimes(1);
   });
   test('HTTP close failure still closes the database resource', async () => {
-    const dependencies = {prisma: {$connect: jest.fn().mockResolvedValue()}, close: jest.fn().mockResolvedValue(), authService: {}, userService: {}};
+    const dependencies = {prisma: {$connect: jest.fn().mockResolvedValue()}, close: jest.fn().mockResolvedValue(), authService: {}, userService: {}, realtimeDispatcher: {attach: jest.fn()}};
     const runtime = await startServer({config: {...loadConfig(base), port: 0}, dependencies, logger});
     const originalClose = runtime.server.close.bind(runtime.server);
     jest.spyOn(runtime.server, 'close').mockImplementation((callback) => callback(new Error('close failed')));

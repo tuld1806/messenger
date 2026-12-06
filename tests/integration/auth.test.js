@@ -78,8 +78,11 @@ describe('phase 1 authentication and profile API with PostgreSQL', () => {
     for (const secret of secrets) {
       expect(logs).not.toContain(secret);
     }
-    // The publisher is a seam in phase 1; user events are connected in phase 3.
-    expect(publisher.publish).not.toHaveBeenCalled();
+    // Phase 3 publishes only sanitized UserDTOs after auth/profile commits.
+    for (const [event] of publisher.publish.mock.calls) {
+      expect(event.type).toBe('USER_UPDATED');
+      expect(Object.keys(event.payload).sort()).toEqual(['avatarUrl', 'displayName', 'id', 'presence', 'statusText', 'username']);
+    }
   });
 
   afterAll(async () => {

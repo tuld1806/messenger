@@ -7,3 +7,6 @@ coverage/
 load-results/
 .test-storage/
 /ktpm-chatroom/
+
+/test-results/
+/playwright-report/

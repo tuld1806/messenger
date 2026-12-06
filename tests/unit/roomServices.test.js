@@ -242,12 +242,12 @@ test('expiry while waiting on the room lock commits cleanup before disconnecting
     return f.state.room;
   });
   await expect(f.service.join(SESSION, ROOM)).rejects.toMatchObject({ code: 'SESSION_EXPIRED', status: 401 });
-  expect(f.trace).toEqual(['begin', 'room-lock', 'user-lock', 'commit', 'disconnect']);
+  expect(f.trace).toEqual(['begin', 'room-lock', 'user-lock', 'commit', 'disconnect', 'publish']);
   expect(f.state.session).toBeNull();
   expect(f.state.user.presence).toBe('OFFLINE');
   expect(f.disconnectSession).toHaveBeenCalledWith(SESSION, 'expired');
   expect(f.membershipRepository.create).not.toHaveBeenCalled();
-  expect(f.publisher.publish).not.toHaveBeenCalled();
+  expect(f.publisher.publish).toHaveBeenCalledWith(expect.objectContaining({type: 'USER_UPDATED'}));
 });
 
 test('room deletion publishes a captured audience and cleans up only after its commit', async () => {

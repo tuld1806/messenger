@@ -10,7 +10,7 @@ function createErrorMiddleware(logger = console) {
     else if (['charset.unsupported', 'encoding.unsupported'].includes(error.type)) result = new AppError('VALIDATION_ERROR', 'Unsupported JSON encoding.', 400);
     if (!(result instanceof AppError)) {
       // Database error text and request data can contain credentials.
-      logger.error('request_failed', {method: req.method, code: 'INTERNAL_ERROR'});
+      try { logger.error('request_failed', {requestId: req.requestId, method: req.method, code: 'INTERNAL_ERROR'}); } catch { /* Response still needs the stable envelope. */ }
       result = new AppError('INTERNAL_ERROR', 'Internal server error.', 500);
     }
     res.status(result.status).json({error: {code: result.code, message: result.message}});

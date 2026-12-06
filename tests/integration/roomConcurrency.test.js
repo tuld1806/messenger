@@ -174,7 +174,8 @@ describe('phase 2 independent PostgreSQL transactions and room lock invariants',
       });
     expectError(join, 401, 'SESSION_INVALID');
     expect(await membership(room, member)).toBeNull();
-    expect(h.publisher.publish).not.toHaveBeenCalled();
+    expect(h.publisher.publish.mock.calls.map(([event]) => event.type)).toEqual(['USER_UPDATED']);
+    expect(h.publisher.publish.mock.calls[0][0].payload).toMatchObject({id: member.id, presence: 'OFFLINE'});
   });
 
   test('session expiring while room command waits is rechecked after the lock', async () => {
@@ -185,7 +186,8 @@ describe('phase 2 independent PostgreSQL transactions and room lock invariants',
     expectError(join, 401, 'SESSION_EXPIRED');
     expect(await membership(room, member)).toBeNull();
     expect(await database.prisma.session.findUnique({ where: { id: member.sessionId } })).toBeNull();
-    expect(h.publisher.publish).not.toHaveBeenCalled();
+    expect(h.publisher.publish.mock.calls.map(([event]) => event.type)).toEqual(['USER_UPDATED']);
+    expect(h.publisher.publish.mock.calls[0][0].payload).toMatchObject({id: member.id, presence: 'OFFLINE'});
   });
 
   test('two private creates passing prechecks still resolve custom-invite uniqueness at the database', async () => {

@@ -11,7 +11,8 @@
     "seed": "node prisma/seed.js",
     "test:unit": "jest --runInBand tests/unit",
     "test:integration": "jest --runInBand tests/integration",
-    "test": "npm run test:unit && npm run test:integration"
+    "test": "npm run test:unit && npm run test:integration",
+    "test:e2e": "playwright test"
   },
   "jest": {
     "testEnvironment": "node",
@@ -31,25 +32,31 @@
   "homepage": "https://github.com/tuld1806/messenger#readme",
   "description": "Messenger room-chat base: Node.js, PostgreSQL and database sessions",
   "devDependencies": {
+    "@playwright/test": "1.58.2",
     "jest": "30.5.2",
     "nodemon": "3.1.14",
     "prisma": "7.10.1",
+    "socket.io-client": "4.8.4",
     "supertest": "7.3.0"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "bcryptjs": "3.0.3",
+    "busboy": "1.6.0",
     "cors": "2.8.6",
     "dotenv": "18.0.3",
     "express": "5.2.1",
+    "pg": "8.16.3",
     "socket.io": "4.8.4",
-    "swagger-ui-express": "5.0.1",
-    "@prisma/adapter-pg": "7.10.1",
-    "pg": "8.16.3"
+    "swagger-ui-express": "5.0.1"
   },
   "private": true,
   "type": "commonjs",
   "engines": {
     "node": ">=24.0.0 <25"
+  },
+  "overrides": {
+    "ws": "8.23.1"
   }
 }

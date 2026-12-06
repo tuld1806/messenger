@@ -46,7 +46,7 @@ test('logout commits before calling the hook, and hook failures do not turn succ
   expect(f.disconnectSession).toHaveBeenCalledWith(SESSION, 'logged_out');
   expect(f.logger.error).toHaveBeenCalledWith({ code: 'SESSION_HOOK_FAILED', reason: 'logged_out' });
   expect(JSON.stringify(f.logger.error.mock.calls)).not.toContain('secret');
-  expect(f.publisher.publish).not.toHaveBeenCalled();
+  expect(f.publisher.publish).toHaveBeenCalledWith(expect.objectContaining({type: 'USER_UPDATED', audience: {kind: 'userPeers', userId: USER}}));
 });
 
 test('expiry persists cleanup and only then reports SESSION_EXPIRED', async () => {
@@ -69,7 +69,7 @@ test('profile updates are partial, preserve manual presence, and use the locked 
   const f = fixture();
   await expect(f.users.updateMe(SESSION, { statusText: null })).resolves.toMatchObject({ presence: 'AWAY', statusText: null, displayName: 'Alice' });
   expect(f.userRepository.update).toHaveBeenCalledWith(USER, { statusText: null }, f.client);
-  expect(f.publisher.publish).not.toHaveBeenCalled();
+  expect(f.publisher.publish).toHaveBeenCalledWith(expect.objectContaining({type: 'USER_UPDATED', audience: {kind: 'userPeers', userId: USER}}));
 });
 
 test('public user reads calculate OFFLINE without rewriting the stored preference', async () => {

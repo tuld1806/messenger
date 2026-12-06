@@ -13,13 +13,15 @@ class UserService {
     return d.dto(user, d.now());
   }
 
-  updateMe(sessionId, input) {
+  async updateMe(sessionId, input) {
     const data = validateProfile(input);
     const d = this.dependencies;
-    return d.withLockedSession(sessionId, async ({ user, now, client }) => {
+    const result = await d.withLockedSession(sessionId, async ({ user, now, client }) => {
       const updated = await d.userRepository.update(user.id, data, client);
       return d.dto(updated, now, client);
     });
+    await d.publishUser(result);
+    return result;
   }
 }
 

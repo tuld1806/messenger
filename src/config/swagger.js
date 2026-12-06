@@ -60,7 +60,7 @@ const sampleRoom = {
 module.exports = {
   openapi: '3.0.3',
   info: {title: 'Messenger base API', version: '1.0.0', description: 'Phases 1–2: accounts, PostgreSQL sessions, public profiles, rooms, membership and bitmask permissions. All successful JSON responses use {data}; failures use {error:{code,message}}. Input objects reject unsupported fields and invalid types. Health checks HTTP availability only. Room/member events currently use an injected no-op publisher: files, realtime transport and the new UI are added in phase 3.'},
-  tags: [{name: 'Rooms', description: 'Room visibility, invitations and membership entry/exit.'}, {name: 'Room members', description: 'Membership lists, moderation, permissions and ownership.'}],
+  tags: [{name: 'Messages', description: 'Cursor history/search and authorized mutations.'}, {name: 'Assets', description: 'Public file downloads and avatars.'}, {name: 'Rooms', description: 'Room visibility, invitations and membership entry/exit.'}, {name: 'Room members', description: 'Membership lists, moderation, permissions and ownership.'}],
   components: {
     securitySchemes: {bearerSession: {type: 'http', scheme: 'bearer', bearerFormat: 'Opaque UUID v4 session', description: 'Returned by login. Expires after 24 hours by default. Not a JWT.'}},
     schemas: {
@@ -76,7 +76,7 @@ module.exports = {
         members: {...arrayOf(ref('User')), maxItems: 50, description: 'Active users, ordered by joinedAt ASC then userId ASC. Invite previews always return an empty array.'},
         viewerMembership: {...membershipSchema, nullable: true, description: 'Only the current active viewer membership; null for guests, outsiders and every invite preview.'},
       }, [...Object.keys(roomFields), 'members', 'viewerMembership']),
-      CreatedRoom: {...object({...roomFields, inviteLink: {type: 'string', nullable: true, description: 'Relative UI link /?invite=<encoded code>; null for public rooms. The UI is added in phase 3.'}}, [...Object.keys(roomFields), 'inviteLink']), example: {...sampleRoom, inviteLink: '/?invite=study_2026'}},
+      CreatedRoom: {...object({...roomFields, inviteLink: {type: 'string', nullable: true, description: 'Relative UI link /?invite=<encoded code>; null for public rooms. Opens the invite preview and join screen.'}}, [...Object.keys(roomFields), 'inviteLink']), example: {...sampleRoom, inviteLink: '/?invite=study_2026'}},
       Invite: object({inviteCode: {...inviteCode, nullable: false}, inviteLink: {type: 'string', description: 'Relative UI link /?invite=<encoded code>.'}}, ['inviteCode', 'inviteLink']),
       CreateRoomInput: {...object({name: roomName, motd: {...roomMotd, default: ''}, isPublic: {type: 'boolean', default: true, description: 'Boolean only. Visibility cannot be changed after creation.'}, inviteCode: inviteInput}, ['name']), example: {name: 'Study room', motd: 'Discuss the base refactor', isPublic: false, inviteCode: 'study_2026'}},
       RoomPatchInput: {...object({name: roomName, motd: roomMotd}, []), minProperties: 1, example: {motd: 'Next meeting at 19:00'}},
@@ -110,7 +110,7 @@ module.exports = {
     },
     '/api/chatrooms/{id}': {
       patch: {tags: ['Rooms'], security, summary: 'Update name or MOTD', description: 'Requires active membership and MANAGE_ROOM=32. At least one supported field is required. Missing fields remain unchanged; ownerId, isPublic, permissions and avatar fields cannot be patched. Shared ROOM_UPDATED events mask inviteCode.', parameters: [roomIdParameter], requestBody: body(ref('RoomPatchInput')), responses: {200: response(ref('Room')), ...roomMutationErrors}},
-      delete: {tags: ['Rooms'], security, summary: 'Delete a room as its owner', description: 'Requires ownerId, not merely ALL or MANAGE_ROOM. Removes active/banned memberships and message children atomically. The notification audience and cleanup descriptor are captured before cascade; physical file cleanup is added in phase 3. No body, or an empty object, is accepted.', parameters: [roomIdParameter], responses: {200: emptyResponse(), ...roomMutationErrors}},
+      delete: {tags: ['Rooms'], security, summary: 'Delete a room as its owner', description: 'Requires ownerId, not merely ALL or MANAGE_ROOM. Removes active/banned memberships and message children atomically. The notification audience and cleanup descriptor are captured before cascade; unreferenced asset metadata is removed in the same transaction and physical files are removed after commit. No body, or an empty object, is accepted.', parameters: [roomIdParameter], responses: {200: emptyResponse(), ...roomMutationErrors}},
     },
     '/api/chatrooms/invite/{code}': {
       get: {tags: ['Rooms'], security: optionalSecurity, summary: 'Preview private-room metadata using an invite', description: 'Preview does not join the room or grant private-content access. Always returns members=[], viewerMembership=null and inviteCode=null, including for managers. A supplied session must be valid; authenticated banned users are denied.', parameters: [codeParameter], responses: {200: response(ref('Overview')), ...roomReadErrors}},
@@ -148,3 +148,41 @@ for (const [path, operations] of Object.entries(module.exports.paths)) {
     operation.responses = {...commonErrors, ...operation.responses};
   }
 }
+
+// Phase 3: shared HTTP DTOs, cursor pages, filesystem assets and avatars.
+module.exports.info.description = 'Messenger base phases 1–3. PostgreSQL sessions, rooms/permissions, messages, public asset URLs, avatars and Socket.IO realtime. Every JSON success uses {data} (history/search also has page); errors use {error:{code,message}}. Socket handshake auth:{sessionId}; message:send text only with {roomId,content}; realtime:event {type,payload}. Reconnect resyncs through REST; no command replay.';
+roomFields.avatarUrl.description = 'Public /api/assets/<uuid> URL, or null.';
+module.exports.components.schemas.Room.properties.avatarUrl.description = roomFields.avatarUrl.description;
+const messageProperties = {id: uuid, roomId: uuid, senderId: uuid, sender: ref('User'), content: {type: 'string', maxLength: 4000}, attachments: {...arrayOf({type: 'string'}), maxItems: 5}, sentAt: epoch};
+const content = {type: 'string', maxLength: 4000, description: 'Raw maximum 4000 Unicode code points, then trim. Text or at least one attachment required.'};
+Object.assign(module.exports.components.schemas, {
+  Message: object(messageProperties, Object.keys(messageProperties)),
+  MessageInput: object({content, uploadedFiles: {type: 'array', maxItems: 5, items: object({attachment: {type: 'string', format: 'byte', description: 'Canonical base64 without data URL prefix; decoded 1..5242880 bytes.'}, fileName: {type: 'string', maxLength: 255, description: 'Plain name, no path separators.'}}, ['attachment'])}}, []),
+  MessagePatchInput: object({content, keepAttachments: {type: 'boolean', default: false, description: 'False removes all attachments. No new files accepted on edit. Must retain text or an attachment.'}}, []),
+  MessagePage: object({data: arrayOf(ref('Message')), page: object({nextBeforeMessageId: {...uuid, nullable: true}, hasMore: {type: 'boolean'}}, ['nextBeforeMessageId', 'hasMore'])}, ['data', 'page']),
+});
+const messageRoomParameter = {name: 'roomId', in: 'path', required: true, schema: uuid};
+const messageIdParameter = {name: 'messageId', in: 'path', required: true, schema: uuid};
+const cursorParameter = {name: 'beforeMessageId', in: 'query', schema: uuid, description: 'Must exist in this room. Order sentAt DESC,id DESC in PostgreSQL; returned page is chronological. Deleted/foreign cursor returns INVALID_CURSOR.'};
+const messageErrors = {...commonErrors, ...roomReadErrors, 404: roomError('ROOM_NOT_FOUND, MESSAGE_NOT_FOUND or ASSET_NOT_FOUND.')};
+messageErrors[413] = roomError('PAYLOAD_TOO_LARGE. Message JSON body exceeds 40 MiB or decoded file exceeds 5 MiB. Other JSON endpoints remain limited to 64 KiB.');
+const pageOperation = (search) => ({security: optionalSecurity, summary: search ? 'Search literal content, case insensitive' : 'Read chronological message page', parameters: [messageRoomParameter, {...limitParameter, description: 'Integer 1..100; defaults to 50.'}, cursorParameter, ...(search ? [{name: 'q', in: 'query', required: true, schema: {type: 'string', maxLength: 4000}, description: 'Nonempty trimmed literal substring. Percent and underscore are ordinary characters.'}] : [])], responses: {200: {description: 'Chronological page; nextBeforeMessageId is oldest returned ID when hasMore.', content: json(ref('MessagePage'))}, ...messageErrors}});
+Object.assign(module.exports.paths, {
+  '/api/chatrooms/{roomId}/history': {get: pageOperation(false)},
+  '/api/chatrooms/{roomId}/search': {get: pageOperation(true)},
+  '/api/chatrooms/{roomId}/messages': {post: {security, summary: 'Send text and/or up to five files', description: 'Active member, SEND_MESSAGES, not muted/banned. Persists once and publishes after commit.', parameters: [messageRoomParameter], requestBody: body(ref('MessageInput')), responses: {201: response(ref('Message')), ...messageErrors}}},
+  '/api/chatrooms/{roomId}/messages/{messageId}': {
+    patch: {security, summary: 'Edit own message', description: 'Active author with EDIT_MESSAGES, not muted. sentAt unchanged.', parameters: [messageRoomParameter, messageIdParameter], requestBody: body(ref('MessagePatchInput')), responses: {200: response(ref('Message')), ...messageErrors}},
+    delete: {security, summary: 'Delete own message or moderate another message', description: 'Active member; deleting own message needs no DELETE_MESSAGES bit and is permitted while muted. Other authors require DELETE_MESSAGES.', parameters: [messageRoomParameter, messageIdParameter], responses: {200: emptyResponse(), ...messageErrors}},
+  },
+  '/api/assets/{assetId}': {get: {summary: 'Public file URL, including private-room attachments', description: 'No membership check. nosniff; unverified media and other files force application/octet-stream attachment download. Metadata must still exist.', parameters: [{name: 'assetId', in: 'path', required: true, schema: uuid}], responses: {200: {description: 'File bytes', content: {'application/octet-stream': {schema: {type: 'string', format: 'binary'}}}}, 400: errorResponse, 404: errorResponse, 500: errorResponse}}},
+});
+const avatarBody = {required: true, content: {'multipart/form-data': {schema: object({file: {type: 'string', format: 'binary'}}, ['file'])}, 'application/octet-stream': {schema: {type: 'string', format: 'binary'}}}};
+const fileNameHeader = {name: 'X-File-Name', in: 'header', schema: {type: 'string', maxLength: 255}, description: 'Required for raw bytes. Extension must match PNG/JPEG/WebP/GIF signature; maximum 5 MiB.'};
+const avatarOps = (parameters, schema) => ({
+  put: {security, summary: 'Replace avatar atomically; delete old file after commit', parameters: [...parameters, fileNameHeader], requestBody: avatarBody, responses: {200: response(ref(schema)), ...messageErrors}},
+  delete: {security, summary: 'Remove avatar', parameters, responses: {200: response(ref(schema)), ...messageErrors}},
+});
+module.exports.paths['/api/user/me/avatar'] = avatarOps([], 'User');
+module.exports.paths['/api/user/{id}/avatar'] = {get: {security: optionalSecurity, summary: 'Read current user avatar bytes', parameters: [roomIdParameter], responses: {200: {description: 'Verified image bytes'}, ...messageErrors}}};
+module.exports.paths['/api/chatrooms/{id}/avatar'] = {...avatarOps([roomIdParameter], 'Room'), get: {security: optionalSecurity, summary: 'Read room avatar bytes under room read policy', parameters: [roomIdParameter], responses: {200: {description: 'Verified image bytes'}, ...messageErrors}}};

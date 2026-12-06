@@ -24,6 +24,15 @@ function createServiceSupport(options) {
   }
   const now = () => toSafeNumber(clock());
 
+  async function publishUser(user) {
+    if (!options.publisher) return;
+    try {
+      await options.publisher.publish({type: 'USER_UPDATED', payload: user, audience: {kind: 'userPeers', userId: user.id}});
+    } catch {
+      try { logger.error?.({code: 'USER_PUBLISH_FAILED', userId: user.id}); } catch { /* committed */ }
+    }
+  }
+
   async function disconnectSafely(sessionId, reason) {
     try { await disconnectSession(sessionId, reason); } catch {
       try { logger.error?.({ code: 'SESSION_HOOK_FAILED', reason }); }
@@ -50,13 +59,14 @@ function createServiceSupport(options) {
         if (await sessionRepository.countActiveForUser(user.id, currentTime, client) === 0) {
           await userRepository.update(user.id, { presence: PRESENCE.OFFLINE }, client);
         }
-        return { expired: true };
+        return { expired: true, user: await dto(user, currentTime, client) };
       }
       return { value: await callback({ sessionId, session, user, now: currentTime, client }) };
     });
     if (result.invalid) throw new AppError('SESSION_INVALID', 'The session is invalid.', 401);
     if (result.expired) {
       await disconnectSafely(sessionId, 'expired');
+      await publishUser(result.user);
       throw new AppError('SESSION_EXPIRED', 'The session has expired.', 401);
     }
     return result.value;
@@ -76,7 +86,7 @@ function createServiceSupport(options) {
 
   return {
     transactions, userRepository, sessionRepository, now, createId, sessionTtlSeconds,
-    disconnectSafely, dto, withLockedSession, authenticate,
+    disconnectSafely, dto, withLockedSession, authenticate, publishUser,
   };
 }
 

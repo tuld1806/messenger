@@ -73,7 +73,10 @@ function createRoomSupport(options) {
 
   async function finish(result) {
     if (result.sessionError) {
-      if (result.sessionError === 'expired') await base.disconnectSafely(result.sessionId, 'expired');
+      if (result.sessionError === 'expired') {
+        await base.disconnectSafely(result.sessionId, 'expired');
+        await base.publishUser(result.user);
+      }
       throw new AppError(result.sessionError === 'expired' ? 'SESSION_EXPIRED' : 'SESSION_INVALID',
         result.sessionError === 'expired' ? 'The session has expired.' : 'The session is invalid.', 401);
     }
@@ -100,7 +103,7 @@ function createRoomSupport(options) {
         if (await base.sessionRepository.countActiveForUser(user.id, now, client) === 0) {
           await base.userRepository.update(user.id, { presence: PRESENCE.OFFLINE }, client);
         }
-        return { sessionError: 'expired', sessionId: normalizedId };
+        return { sessionError: 'expired', sessionId: normalizedId, user: await base.dto(user, now, client) };
       }
       const actorMembership = await membershipRepository.find(room.id, user.id, client);
       return callback({ room, user, actorMembership, now, client });
@@ -128,7 +131,7 @@ function createRoomSupport(options) {
   }
 
   return {
-    ...base, roomRepository, membershipRepository, roomDTO, memberDTO, read, mutate, finish, inviteCommand,
+    ...base, roomRepository, membershipRepository, cleanup: effects.cleanup, roomDTO, memberDTO, read, mutate, finish, inviteCommand,
   };
 }
 

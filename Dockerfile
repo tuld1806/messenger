@@ -11,6 +11,7 @@ COPY prisma ./prisma
 COPY prisma.config.ts ./
 RUN DATABASE_URL=postgresql://build:build@127.0.0.1:5432/build npm run db:generate
 COPY src ./src
+COPY public ./public
 RUN mkdir -p /app/storage && chown node:node /app/storage
 
 ENV NODE_ENV=production

@@ -27,7 +27,7 @@ function toUserDTO(user, { hasActiveSession = false } = {}) {
 function toRoomDTO(room, {memberCount = 0, canManage = false} = {}) {
   return {
     id: room.id, ownerId: room.ownerId, name: room.name, motd: room.motd,
-    avatarUrl: null, createdAt: toSafeNumber(room.createdAt), isPublic: room.isPublic,
+    avatarUrl: typeof room.avatarPath === 'string' && /^\/api\/assets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(room.avatarPath) ? room.avatarPath : null, createdAt: toSafeNumber(room.createdAt), isPublic: room.isPublic,
     inviteCode: !room.isPublic && canManage ? room.inviteCode : null,
     memberCount: toSafeNumber(memberCount),
   };
@@ -41,4 +41,13 @@ function toMembershipDTO(membership, userDTO) {
   };
 }
 
-module.exports = { toSafeNumber, toUserDTO, toRoomDTO, toMembershipDTO };
+function toMessageDTO(message) {
+  return {
+    id: message.id, roomId: message.roomId, senderId: message.senderId,
+    sender: toUserDTO(message.sender, { hasActiveSession: message.sender.sessions.length > 0 }),
+    content: message.content, attachments: message.attachments.map(file => file.attachmentUrl),
+    sentAt: toSafeNumber(message.sentAt),
+  };
+}
+
+module.exports = { toSafeNumber, toUserDTO, toRoomDTO, toMembershipDTO, toMessageDTO };

@@ -41,7 +41,7 @@ class AuthService {
     const sessionId = d.createId();
     const createdAt = d.now();
     const expiresAt = toSafeNumber(createdAt + d.sessionTtlSeconds * 1000);
-    return d.transactions(async client => {
+    const result = await d.transactions(async client => {
       const current = await d.userRepository.lock(user.id, client);
       if (!current) throw new AppError('INVALID_CREDENTIALS', 'The username or password is incorrect.', 401);
       await d.sessionRepository.create({
@@ -50,19 +50,24 @@ class AuthService {
       const updated = await d.userRepository.update(user.id, { presence: PRESENCE.ONLINE }, client);
       return { sessionId, expiresAt, user: await d.dto(updated, d.now(), client) };
     });
+    await d.publishUser(result.user);
+    return result;
   }
 
   authenticate(sessionId) { return this.dependencies.authenticate(sessionId); }
 
   async logout(sessionId) {
     const d = this.dependencies;
-    await d.withLockedSession(sessionId, async ({ session, user, now, client }) => {
+    const userDTO = await d.withLockedSession(sessionId, async ({ session, user, now, client }) => {
       await d.sessionRepository.delete(session.id, client);
+      let updated = user;
       if (await d.sessionRepository.countActiveForUser(user.id, now, client) === 0) {
-        await d.userRepository.update(user.id, { presence: PRESENCE.OFFLINE }, client);
+        updated = await d.userRepository.update(user.id, { presence: PRESENCE.OFFLINE }, client);
       }
+      return d.dto(updated, now, client);
     });
     await d.disconnectSafely(sessionId.toLowerCase(), 'logged_out');
+    await d.publishUser(userDTO);
     return {};
   }
 

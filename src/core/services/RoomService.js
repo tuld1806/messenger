@@ -133,6 +133,9 @@ class RoomService {
       const userIds = await d.membershipRepository.activeUserIds(room.id, client);
       const cleanupDescriptor = await d.roomRepository.snapshotCleanup(room, client);
       await d.roomRepository.delete(room.id, client);
+      if (d.cleanup.removeUrls) {
+        cleanupDescriptor.files = await d.cleanup.removeUrls([cleanupDescriptor.avatarPath, ...cleanupDescriptor.attachmentUrls], client);
+      }
       return {
         value: {}, cleanupDescriptor,
         events: [usersEvent(ROOM_EVENTS.ROOM_DELETED, { roomId: room.id }, userIds)],

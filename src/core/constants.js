@@ -14,4 +14,9 @@ const ROOM_EVENTS = Object.freeze(Object.fromEntries([
   'ROOM_UPDATED', 'ROOM_DELETED',
 ].map(type => [type, type])));
 
-module.exports = { PRESENCE, SESSION_TTL_SECONDS, BCRYPT_COST, ROOM_PERMISSIONS, MEMBER_STATUS, MODERATION_ACTIONS, ROOM_EVENTS };
+const MESSAGE_LIMITS = Object.freeze({content: 4000, attachments: 5, fileBytes: 5 * 1024 * 1024, httpBodyBytes: 40 * 1024 * 1024, socketBytes: 32768});
+const REALTIME_EVENTS = Object.freeze({...ROOM_EVENTS, ...Object.fromEntries([
+  'CONNECTED', 'MESSAGE_CREATED', 'MESSAGE_EDITED', 'MESSAGE_DELETED', 'USER_UPDATED',
+].map(type => [type, type]))});
+
+module.exports = { PRESENCE, SESSION_TTL_SECONDS, BCRYPT_COST, ROOM_PERMISSIONS, MEMBER_STATUS, MODERATION_ACTIONS, ROOM_EVENTS, MESSAGE_LIMITS, REALTIME_EVENTS };

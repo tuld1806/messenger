@@ -2,14 +2,21 @@ const http = require('node:http');
 const createApp = require('./app');
 const {loadConfig} = require('./config/env');
 const {createDependencies} = require('./dependencies');
+const {createRealtime} = require('./realtime');
 
 async function startServer({env = process.env, config = loadConfig(env), dependencies, logger = console} = {}) {
   const resolved = dependencies || createDependencies({config, logger});
   let server;
+  let realtime;
   let shutdownPromise;
   const shutdown = () => {
     if (!shutdownPromise) shutdownPromise = (async () => {
       try {
+        if (realtime) {
+          const deadline = setTimeout(() => server.closeAllConnections(), 10000);
+          deadline.unref();
+          try { await realtime.close(); } finally { clearTimeout(deadline); }
+        }
         if (server && server.listening) {
           await new Promise((resolve, reject) => {
             const deadline = setTimeout(() => server.closeAllConnections(), 10000);
@@ -32,6 +39,7 @@ async function startServer({env = process.env, config = loadConfig(env), depende
     await resolved.prisma.$connect();
     const app = createApp({config, ...resolved, logger});
     server = http.createServer(app);
+    realtime = createRealtime({server, config, ...resolved, logger});
     await new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(config.port, () => {
@@ -40,7 +48,7 @@ async function startServer({env = process.env, config = loadConfig(env), depende
       });
     });
     logger.info('server_started', {port: server.address().port, nodeEnv: config.nodeEnv});
-    return {app, server, dependencies: resolved, shutdown};
+    return {app, server, io: realtime.io, dependencies: resolved, shutdown};
   } catch (error) {
     await shutdown();
     throw error;
