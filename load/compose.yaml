@@ -19,44 +19,6 @@ services:
       interval: 1s
       timeout: 5s
       retries: 60
-  app:
-    image: messenger-load-app:local
-    build:
-      context: ..
-      dockerfile: Dockerfile
-    environment:
-      NODE_ENV: test
-      PORT: 3000
-      DATABASE_URL: ${LOAD_COMPOSE_DATABASE_URL:?Explicit internal load database URL required}
-      UPLOAD_ROOT: /app/storage
-      SESSION_TTL_SECONDS: 86400
-      CORS_ORIGINS: ''
-    ports:
-      - "127.0.0.1:3004:3000"
-    volumes:
-      - ${LOAD_COMPOSE_UPLOAD_ROOT:?Explicit run upload root required}:/app/storage
-    depends_on:
-      db:
-        condition: service_healthy
-    init: true
-    healthcheck:
-      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 1s
-      timeout: 5s
-      retries: 60
-  locust:
-    image: messenger-load-locust:local
-    build:
-      context: ..
-      dockerfile: load/Dockerfile
-    environment:
-      PYTHONDONTWRITEBYTECODE: '1'
-    volumes:
-      - ${LOAD_COMPOSE_ARTIFACT_ROOT:?Explicit run artifact root required}:/artifacts
-    depends_on:
-      app:
-        condition: service_healthy
-    init: true
 
 volumes:
   load_database:

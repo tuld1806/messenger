@@ -1,10 +1,46 @@
-# Kiểm thử tải Messenger
+# Kiểm thử tải Messenger — baseline v2
 
-Bộ tải dùng cùng backend Node.js/PostgreSQL và hợp đồng API của base. Ba workload là `read-api`, `shared-rooms-chat`, `hot-room-chat`; không đo upload hoặc đăng ký/đăng nhập trong khoảng đo. Tên và quyết định được quản lý tại [TERM-059–067](../docs/refactor/00_TU_KHOA_VA_QUY_TAC.md#36-hợp-đồng-giai-đoạn-4).
+Bộ tải chỉ còn baseline v2, dùng backend Node.js/PostgreSQL của base và ba workload `read-api`, `shared-rooms-chat`, `hot-room-chat`. Không đo upload hoặc đăng ký/đăng nhập trong khoảng đo. CLI mặc định `measurementVersion: 2`; có thể ghi rõ `--measurement-version 2`. Version 1, `--drain-seconds` và cờ `--smoke` của lệnh `load:run` đã bị loại bỏ; dùng `--kind smoke` cho lượt ngắn. Artifact cũ không bị xóa, nhưng không còn được runner/verify/report hỗ trợ.
 
-## Chuẩn bị local
+## Chạy trên Kaggle CPU
 
-Cần Node.js **24.23.0**, Docker với Compose v2 và Python **3.10.19** (venv local cũng chạy được trên 3.10.12; container baseline và Kaggle dùng 3.10.19). Tạo venv riêng và cài toàn bộ lock; `requirements.in` chỉ ghi dependency trực tiếp, không dùng để cài lại baseline:
+Mở [messenger_load.ipynb](kaggle/messenger_load.ipynb), bật Internet và nhập **commit đã push** từ `https://github.com/tuld1806/messenger.git`. Notebook lấy đúng mã nguồn trong commit đó. Node.js 24.23.0, Python 3.10.19, PostgreSQL 16 và Locust chạy bằng process được quản lý; không cần Docker, systemd hoặc tunnel. Hai worker phát tải trên cùng máy, tổng spawn rate 5 user/s; deadline phản hồi **5 s**, observation horizon **30 s** cho mọi loại run.
+
+Với `RUN_MATRIX=False`, notebook chạy ba smoke 3 users (warm-up 2 s/đo 5 s, sau đó vẫn quan sát 30 s) rồi qualification `hot-room-chat` 100 users (warm-up 15 s/đo 30 s). Chỉ đặt `RUN_MATRIX=True` để chạy tiếp 18 lượt chuẩn warm-up 60 s/đo 180 s. Không tự vào ma trận nếu evidence thiếu hoặc qualification thất bại: CPU mỗi worker ≥90% trong 10 giây đo liên tiếp hoặc scheduler lag p99 ≥50 ms. Mỗi baseline cũng được kiểm tra gate trước lượt kế. Gate đọc cả quality summary, final report và monitor summary: execution phải `DONE`, evidence/monitor đầy đủ và generator qualified; không chỉ dựa vào coordinator quality. `FAILED` chỉ do correctness của app không tự chặn gate này. Timeout/delivery miss của app không bị đổi thành lỗi generator.
+
+Ví dụ CLI v2 trên host Linux có PostgreSQL riêng (bootstrap đặt các biến cấu hình và `LOAD_POSTGRES_PID` cho bạn):
+
+```bash
+node load/scripts/cli.js prepare --environment kaggle --run-id v2-qualification --seed 20261206
+node load/scripts/cli.js run --environment kaggle --run-id v2-qualification --kind calibration
+node load/scripts/cli.js verify --run-id v2-qualification
+node load/scripts/cli.js report --run-id v2-qualification
+node load/scripts/cli.js cleanup --run-id v2-qualification
+```
+
+Calibration mặc định hot-room-chat 100 users, warm-up 15 s/đo 30 s. Baseline yêu cầu `--scenario` và tùy chọn `--users 50` hoặc `100`; smoke dùng `--kind smoke --scenario read-api --users 3`. V2 local dùng app/generator host và DB đã prepare qua Compose; cần đúng PID postmaster host trong `LOAD_POSTGRES_PID` để monitor hoàn chỉnh. Bootstrap đọc PID thật từ `postgres/data/postmaster.pid`, không dùng PID `runuser`.
+
+`capture-manifest.json.selectedIndices` ghi index gốc của user trong fixture theo thứ tự spawn toàn cục. Lượt chuẩn chọn `0..users-1`; smoke shared-rooms nhỏ chọn `0,10,20,...` để các peer ở cùng phòng và kiểm tra fan-out qua cả hai worker. Chia xen kẽ vị trí trong danh sách cho hai worker nhưng giữ nguyên fixture index trong marker/RNG; không đánh số lại thành `0,1,2`. Các `assignedIndices` phải rời nhau và phủ đúng danh sách đã chọn.
+
+Trước thời điểm measurement đã lên lịch, socket disconnect/session loss ngoài ý muốn làm readiness không hợp lệ và dừng run, kể cả thông báo đến muộn nhưng timestamp xảy ra trước boundary. Sau khi bắt đầu measurement, disconnect được giữ làm kết quả và không giảm frozen peer denominator. Giữa warm-up và measurement có thêm quiesce 30 s để hoàn tất observation của warm-up; sau measurement lại có observation 30 s riêng.
+
+`scheduler.jsonl` ghi `expectedAt` (tick dự kiến), `at` (lúc worker thực sự thức dậy) và `lagMs`. Phase và việc thuộc measurement được xác định theo `expectedAt`; stall bắt đầu trong measurement vẫn được tính dù worker thức dậy sau khi measurement kết thúc. Nhờ vậy scheduler lag không biến mất chỉ vì vượt boundary.
+
+CLI chờ `capture-ready.json` đúng nonce khi receivers còn kết nối, chụp `database-before-shutdown.json`, lấy tối đa 5 s quiescence samples (ba mẫu quiet liên tiếp), rồi ghi `release-workers.json`. Sau khi clients đóng, CLI shutdown app, chụp `database-after-shutdown.json`, dừng monitor và reconcile. Hai snapshot chỉ chứa rows thêm sau fixture và kiểm tra fixture không đổi. Snapshot/quiescence không chứng minh commit latency hoặc app drain. App và coordinator phải thoát bình thường với exit code 0, không signal/forced kill, để execution thành công; exit code/signal vẫn được giữ nếu process đã thoát trước cleanup. Forced termination và lỗi shutdown giữ riêng trong manifest/report, không tự đổi correctness hoặc generator qualification.
+
+V2 giữ các stream gốc dưới `workers/worker-N/`, `capture-manifest.json`, `worker-pids.json`, `phase-state.json`, `external-processes.jsonl`, `postgres-observations.jsonl`, `monitor-summary.json`, `measurement-quality.json` cùng các summary/CSV/HTML. Report đọc riêng `executionStatus`, `evidenceComplete`, `correctnessPassed`, `generatorQualified`; `baseline=true` cần đầy đủ evidence, correctness và qualification đạt. Thiếu monitor là thiếu evidence, không coi là CPU bằng 0. CPU/RSS tách app/PostgreSQL/coordinator/hai worker; cộng RSS process có thể đếm shared pages nhiều lần. Pool wait, event-loop lag, retry nội bộ, lock acquisition latency và commit-to-publish chưa đo.
+
+`timely`, `late`, `unobserved` là ba phần rời nhau của expected. DB-persisted send vẫn vào mẫu số dù ACK timeout; peer map chốt toàn bộ worker, sender echo không tính peer. Business duplicate khác duplicate delivery. Outcome timeout/indeterminate giữ nguyên khi có ACK/DB evidence muộn; không suy ra rejected chỉ vì chưa thấy ACK/DB. Payload marker v2 vẫn đúng 128 codepoints/163 UTF-8 bytes.
+
+Trạng thái ma trận ghi atomically vào `kaggle-matrix-status.json`; lượt chưa chạy giữ `NOT RUN`. Run ID có prefix ngẫu nhiên; mỗi lượt prepare fixture mới và cleanup sau khi giữ artifact. Không tự ghi đè trạng thái/run/cluster cũ. Muốn retry phần thiếu: tạo **workspace mới**, đặt `RUN_MATRIX=True` và `SUBSET=["hot-room-chat-100-r2", ...]`. CLI bootstrap tương đương `--matrix --subset hot-room-chat-100-r2`. Những key không chọn vẫn `NOT RUN`; ba smoke + qualification vẫn chạy. ID/fixture mới ngăn trộn evidence giữa các lần.
+
+Chỉ kiểm thử chức năng và smoke local trước bàn giao; chưa chạy ma trận đầy đủ/Kaggle không được ghi đạt. Đầu ra giữ dưới `/kaggle/working`; người dùng tự chọn báo cáo không có secret để export. `runtime.json` và private monitor roots không publish. Nếu kernel chết, kiểm tra PID/log đúng cluster trước khi retry bằng workspace mới; không kill theo tên chung.
+
+Chạy test v2 bằng `node --test load/tests/cli-v2.test.js` và `python -m unittest discover -s load/tests -v` trong môi trường dependency lock. Không cần thay đổi `src/` hoặc monkeypatch app runtime để thu metric bên ngoài.
+
+## Môi trường local và CLI ma trận
+
+Đường chạy local dùng Node.js/Python trên host và [compose.yaml](compose.yaml) chỉ để tạo PostgreSQL riêng. Container `app`, `locust` và Dockerfile của bộ tải cũ đã được bỏ. Cần Docker Compose v2, Node.js 24.23.0, Python 3.10 cùng dependency lock; smoke đã được xác minh với Python 3.10.12, Kaggle pin 3.10.19.
 
 ```bash
 npm ci
@@ -12,53 +48,30 @@ DATABASE_URL='postgresql://generate:generate@127.0.0.1:55433/messenger_load' npm
 python3.10 -m venv load/.venv
 load/.venv/bin/python -m pip install -r load/requirements.lock
 load/.venv/bin/python -m pip check
-load/.venv/bin/python -m unittest discover -s load/tests -v
 
 export LOAD_DATABASE_URL='postgresql://messenger_load:<load-password>@127.0.0.1:55433/messenger_load'
 export LOAD_UPLOAD_ROOT="$PWD/artifacts/load-uploads"
 export LOAD_ARTIFACT_ROOT="$PWD/artifacts/load"
 export LOAD_PYTHON="$PWD/load/.venv/bin/python"
+
+npm run load:prepare -- --environment local --run-id local-smoke --seed 20261206
+# Sau khi DB khởi động: đặt LOAD_POSTGRES_PID thành PID postmaster THẬT nhìn thấy từ host.
+# Không dùng PID bên trong container/VM nếu process sampler trên host không nhìn thấy nó.
+export LOAD_POSTGRES_PID='<actual-postmaster-pid>'
+npm run load:run -- --environment local --run-id local-smoke --kind smoke --scenario hot-room-chat
+npm run load:verify -- --run-id local-smoke
+npm run load:report -- --run-id local-smoke
+npm run load:cleanup -- --run-id local-smoke
 ```
 
-Thay password bằng giá trị thử riêng, percent-encode ký tự đặc biệt trong URL. CLI không đọc `.env`, không lấy URL/file root của development làm dự phòng. Database phải có hậu tố `_load`. Local dùng [compose.yaml](compose.yaml) với đúng ba service `db`, `app`, `locust`, project/volume riêng theo run. Port DB trên host lấy từ URL được chỉ định; bên trong network app dùng `db:5432`, Locust gọi `http://app:3000`. Không cần start app development.
+Thay password và PID mẫu trước khi chạy, percent-encode ký tự đặc biệt trong URL. Mỗi run ID chỉ dùng một lần. CLI yêu cầu database tên kết thúc `_load` cùng các root tuyệt đối riêng, không dùng `.env` development làm dự phòng. [localdbinit.sh](localdbinit.sh) tạo role app `NOSUPERUSER NOCREATEDB NOCREATEROLE`; không dùng `messenger_load_admin` hoặc tên role bắt đầu `pg_`. Không có PID postmaster hợp lệ/quan sát được thì evidence không đầy đủ, không được coi là CPU bằng 0. Với Docker Desktop/VM không quan sát được process PostgreSQL, ưu tiên Kaggle notebook.
 
-Cluster local khởi tạo bằng admin nội bộ `messenger_load_admin`; [localdbinit.sh](localdbinit.sh) tạo role trong URL với `NOSUPERUSER NOCREATEDB NOCREATEROLE`, chỉ sở hữu database `_load` của run và không được CONNECT vào `postgres`/`template1`. App, migration và hậu kiểm dùng role load này. Không đặt username trong URL thành `messenger_load_admin` hoặc tên bắt đầu `pg_`.
-
-## Một lượt chạy
+`npm run load:matrix` chỉ tự động hóa đường chạy native `--environment kaggle` với cluster tồn tại xuyên các lượt và `LOAD_POSTGRES_PID` đúng; không hỗ trợ tự động ma trận `--environment local` do mỗi run Compose tạo postmaster mới. Trong môi trường native đã cấu hình, lệnh dưới chạy ba smoke và calibration trước 18 baseline:
 
 ```bash
-npm run load:prepare -- --environment local --run-id local-shared-50-r1 --seed 20261206
-npm run load:run -- --environment local --run-id local-shared-50-r1 \
-  --scenario shared-rooms-chat --users 50 --spawn-rate 5 \
-  --warmup-seconds 60 --measure-seconds 180 --drain-seconds 10 --timeout-seconds 5
-npm run load:verify -- --run-id local-shared-50-r1
-npm run load:report -- --run-id local-shared-50-r1
-# Sau khi đã giữ báo cáo: dọn đúng DB/file của run, giữ artifact.
-npm run load:cleanup -- --run-id local-shared-50-r1
+npm run load:matrix -- --environment kaggle --matrix-id baseline-v2 --seed 20261206
+# Chỉ preflight: ba smoke + calibration, không chạy 18 baseline.
+npm run load:matrix -- --environment kaggle --matrix-id preflight-v2 --seed 20261206 --smoke
 ```
 
-Mỗi `run-id` chỉ dùng cho một lượt; không prepare đè lên dữ liệu/lượt đang chạy. Prepare áp migration rồi tạo 100 user/credential/session, 10 public rooms + một hot room, mỗi phòng 1.000 message nền. ID, timestamp và checksum nền phụ thuộc seed; session thử chỉ nằm trong `runtime.json` mode 0600. Các UUID/token production vẫn dùng cơ chế ngẫu nhiên của ứng dụng.
-
-Runner khởi động app với đúng cấu hình của run, kiểm readiness, ramp đủ user rồi mới warm-up. Sau warm-up, runner ngừng task mới và đợi thao tác cũ hết trước khi reset cả Locust stats lẫn delivery registry. Khoảng đo 180 giây kết thúc bằng drain 10 giây; outcome của thao tác đã phát trong measurement vẫn thuộc measurement. Thiếu client tại barrier hoặc lỗi hậu kiểm làm lượt không hợp lệ.
-
-Trước baseline, chạy smoke 2–3 user với thời gian ngắn bằng `--smoke`, ví dụ `--users 3 --warmup-seconds 2 --measure-seconds 5 --drain-seconds 5`. Smoke xác minh kết nối/DTO/correlation và không được trình bày như baseline 50/100 user. Ma trận chuẩn gồm ba scenario × 50/100 users × ba repetition, chạy tuần tự trên cùng máy; giữ seed và mọi tham số giữa các lượt. Có thể gọi `npm run load:matrix -- --environment local --matrix-id baseline1 --seed 20261206`; script ghi trước 18 hàng `NOT RUN`, chạy từng lượt qua cùng CLI, thu thêm metric Docker/DB, hậu kiểm, report rồi cleanup. Lỗi dừng ma trận và giữ các hàng chưa chạy. Thêm `--smoke` để chạy ba smoke.
-
-## Đọc artifact
-
-Đầu ra ở `$LOAD_ARTIFACT_ROOT/<run-id>/`; giữ `manifest.json`, `fixture-summary.json`, `phase-times.json`, `locust-stats.csv`, `locust-history.csv`, `locust-failures.csv`, `locust-report.html`, `socket-summary.json`, `delivery-summary.json`, `delivery-samples.jsonl`, `send-attempts.jsonl`, `verification.json`, `resources.csv`, `app.log`, `runner.log`. Manifest chứa commit/dirty tree, môi trường/versions, fixture, users, deadline và thời gian thực tế. Thư mục artifact và runtime chứa session không đưa vào Git.
-
-HTTP sử dụng đúng một request event cho mỗi request, có kiểm status và DTO. `SOCKET/connect` là setup; `SOCKET/message:send` là ack. Delivery được tính riêng từ lúc sender gửi đến peer khác; không cộng fan-out vào API RPS. Percentile của HTTP POST, socket ack, peer delivery là ba phân bố khác nhau.
-
-Registry giữ event đến trước ack/HTTP response rồi ghép bằng MessageDTO.id; danh sách peer được chốt tại barrier. Disconnect không làm giảm mẫu số. `missing` là không nhận đúng deadline, `late` ghi riêng lần nhận đầu sau deadline, `duplicate` là lần nhận thêm. Sender không tính vào peer delivery. Báo tỷ lệ luôn kèm expected và indeterminate sends; timeout/response mất không chứng minh DB chưa lưu và runner không tự gửi lại.
-
-Hậu kiểm dùng từng message ID đã xác định, sender/room/content hash và DB thật. Send chưa xác định ID vẫn ghi indeterminate. Không suy ra thành công từ tổng row count gần đúng. Report đánh dấu `DONE`, `FAILED`, `NOT RUN`, hiển thị riêng từng repetition; không lấy trung bình p95 làm p95 gộp.
-
-`resources.csv` chứa mẫu generator; các metric app/DB bổ sung được ghi rõ nguồn khi có. Metric chưa đo, bao gồm event-loop lag nếu app không instrument, phải được liệt kê thiếu. App, PostgreSQL và generator cùng host có tranh chấp tài nguyên; baseline quan sát không tự chứng minh giới hạn backend. Deadline 5 giây là cấu hình bài thử, chưa phải SLO sản phẩm.
-
-## Kaggle
-
-Mở [messenger_load.ipynb](kaggle/messenger_load.ipynb), bật Internet nếu cần cài package và nhập **commit đã push** của `https://github.com/tuld1806/messenger.git`. Notebook dùng file trong commit này, không nhúng một bản locustfile khác và không chạy Java reference. Node.js, PostgreSQL 16 và Locust chạy trong notebook bằng các process được quản lý, không yêu cầu Docker/systemd hoặc tunnel.
-
-Theo lựa chọn hiện hành, chỉ cần kiểm thử chức năng và smoke local trước khi commit/push; ma trận local đầy đủ là tùy chọn. Import notebook lên Kaggle, điền `COMMIT` bằng SHA đủ 40 ký tự được bàn giao và đặt `RUN_MATRIX = True` để chạy ba smoke rồi 18 lượt chuẩn. Giá trị mặc định `False` chỉ chạy smoke. Ma trận vẫn mất hơn một giờ, cộng thời gian cài toolchain; chuyển sang Kaggle giúp dành tài nguyên máy local. Xem [trạng thái kiểm chứng](../docs/refactor/04_KIEM_THU_TAI_VA_BAN_GIAO.md#ket-qua-giai-doan-4).
-
-Đầu ra nằm dưới `/kaggle/working`. Notebook chạy smoke trước ma trận; `finally` dừng đúng process đã tạo và giữ artifact. Lượt chưa chạy vì chưa thực thi notebook/quota/Internet phải là `NOT RUN`. Việc publish notebook/artifact do người dùng thực hiện riêng.
+Ưu tiên notebook để tự quản lý toolchain, PostgreSQL, PID và retry subset. Cờ `--smoke` ở CLI ma trận chỉ chọn preflight; từng run vẫn dùng `--kind smoke`. Không chạy ma trận tự động khi generator chưa đủ điều kiện.

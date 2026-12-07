@@ -1,0 +1,123 @@
+{
+  "date": "2026-12-07",
+  "scope": "Functional local validation only; no Kaggle calibration or full matrix executed",
+  "runtime": {
+    "node": "24.23.0",
+    "python": "3.10.12",
+    "postgresql": "16.16"
+  },
+  "tests": {
+    "python": {
+      "passed": 103
+    },
+    "node": {
+      "passed": 20,
+      "skipped": 0
+    },
+    "legacyJest": {
+      "passed": 33,
+      "suites": 2
+    }
+  },
+  "notebook": {
+    "codeCellsParsed": 4,
+    "executionStatus": "NOT RUN"
+  },
+  "smokes": [
+    {
+      "runId": "v2-local-smoke-hot",
+      "scenario": "hot-room-chat",
+      "users": 3,
+      "warmupSeconds": 1,
+      "measureSeconds": 3,
+      "observationSeconds": 30,
+      "status": "DONE",
+      "executionStatus": "DONE",
+      "evidenceComplete": true,
+      "correctnessPassed": true,
+      "generatorQualified": null,
+      "httpRequests": 3,
+      "httpFailures": 0,
+      "sendAttempts": {
+        "http": 1,
+        "socket": 7
+      },
+      "expectedPeerDeliveries": {
+        "http": 2,
+        "socket": 14
+      },
+      "missingArtifacts": [],
+      "fixtureCleaned": true
+    },
+    {
+      "runId": "v2-local-smoke-shared",
+      "scenario": "shared-rooms-chat",
+      "users": 3,
+      "warmupSeconds": 1,
+      "measureSeconds": 3,
+      "observationSeconds": 30,
+      "status": "DONE",
+      "executionStatus": "DONE",
+      "evidenceComplete": true,
+      "correctnessPassed": true,
+      "generatorQualified": null,
+      "httpRequests": 3,
+      "httpFailures": 0,
+      "sendAttempts": {
+        "http": 0,
+        "socket": 5
+      },
+      "expectedPeerDeliveries": {
+        "http": 0,
+        "socket": 10
+      },
+      "missingArtifacts": [],
+      "fixtureCleaned": true
+    },
+    {
+      "runId": "v2-local-smoke-read",
+      "scenario": "read-api",
+      "users": 3,
+      "warmupSeconds": 1,
+      "measureSeconds": 3,
+      "observationSeconds": 30,
+      "status": "DONE",
+      "executionStatus": "DONE",
+      "evidenceComplete": true,
+      "correctnessPassed": true,
+      "generatorQualified": null,
+      "httpRequests": 9,
+      "httpFailures": 0,
+      "sendAttempts": {
+        "http": 0,
+        "socket": 0
+      },
+      "expectedPeerDeliveries": {
+        "http": 0,
+        "socket": 0
+      },
+      "missingArtifacts": [],
+      "fixtureCleaned": true
+    }
+  ],
+  "v1RemovalVerification": {
+    "date": "2026-12-07",
+    "pythonTestsPassed": 88,
+    "nodeTestsPassed": 44,
+    "nodeTestsSkipped": 0,
+    "integrationUnitTestsPassed": 42,
+    "defaultVersion": 2,
+    "legacyVersionRejected": true,
+    "smoke": {
+      "runId": "v2-only-removal-smoke",
+      "measurementVersion": 2,
+      "executionStatus": "DONE",
+      "evidenceComplete": true,
+      "correctnessPassed": true,
+      "generatorQualified": null,
+      "fixtureCleaned": true
+    },
+    "bootstrapReview": "PASS: incomplete smoke and non-v2 artifacts block further scheduling",
+    "kaggleExecution": "NOT RUN"
+  }
+}

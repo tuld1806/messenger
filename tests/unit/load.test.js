@@ -1,12 +1,12 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
-const {parseArgs, validateConfig, noSymlinkPath, fixtureForSeed, loadManifest, writeJson, sha256, sourceChecksum, composeEnv} = require('../../load/scripts/helpers');
-const {verifyEvidence} = require('../../load/scripts/verify');
+const {parseArgs, validateConfig, noSymlinkPath, fixtureForSeed, loadManifest, writeJson, sourceChecksum, composeEnv} = require('../../load/scripts/helpers');
+const {snapshotEvidence} = require('../../load/scripts/verify');
 const {runnerArguments} = require('../../load/scripts/cli');
 
 const env = {LOAD_DATABASE_URL: 'postgresql://load:secret@127.0.0.1:55433/messenger_load', LOAD_UPLOAD_ROOT: '/tmp/messenger-load-uploads', LOAD_ARTIFACT_ROOT: '/tmp/messenger-load-artifacts', LOAD_PYTHON: '/tmp/load-venv/bin/python'};
-const baseline = ['--environment', 'local', '--run-id', 'sample-r1', '--scenario', 'shared-rooms-chat', '--users', '50', '--spawn-rate', '5', '--warmup-seconds', '60', '--measure-seconds', '180', '--drain-seconds', '10'];
+const baseline = ['--environment', 'local', '--run-id', 'sample-r1', '--scenario', 'shared-rooms-chat', '--users', '50', '--spawn-rate', '5', '--warmup-seconds', '60', '--measure-seconds', '180'];
 
 describe('load isolation and strict CLI contract', () => {
   test.each(['LOAD_DATABASE_URL', 'LOAD_UPLOAD_ROOT', 'LOAD_ARTIFACT_ROOT', 'LOAD_PYTHON'])('requires explicit %s without development fallbacks', name => {
@@ -27,8 +27,11 @@ describe('load isolation and strict CLI contract', () => {
     expect(() => parseArgs('run', [...baseline, '--unknown', '5'])).toThrow();
     expect(() => parseArgs('run', [...baseline, '--users', '100'])).toThrow();
     expect(() => parseArgs('prepare', ['--environment', 'local', '--run-id', 'run'])).toThrow();
-    expect(() => parseArgs('run', baseline.map(value => value === '180' ? '2' : value))).toThrow(/smoke/);
-    expect(parseArgs('run', [...baseline.map(value => value === '180' ? '2' : value), '--smoke']).smoke).toBe(true);
+    expect(() => parseArgs('run', baseline.map(value => value === '180' ? '2' : value))).toThrow(/baseline/i);
+    expect(parseArgs('run', [...baseline.map(value => value === '180' ? '2' : value), '--kind','smoke']).kind).toBe('smoke');
+    expect(parseArgs('run',baseline)['measurement-version']).toBe(2);
+    expect(() => parseArgs('run',[...baseline,'--measurement-version','1'])).toThrow(/measurement-version/);
+    expect(() => parseArgs('run',[...baseline,'--drain-seconds','10'])).toThrow();
     expect(() => parseArgs('cleanup', ['--run-id', '../../storage'])).toThrow();
   });
   test('preserves Python values as distinct arguments', () => {
@@ -71,14 +74,14 @@ test('source checksum follows workload bytes and paths while excluding documenta
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'messenger-load-source-'));
   try {
     await fs.mkdir(path.join(tmp, 'load', '__pycache__'), {recursive: true});
-    await fs.writeFile(path.join(tmp, 'load', 'runner.py'), 'run=1');
+    await fs.writeFile(path.join(tmp, 'load', 'v2_runner.py'), 'run=1');
     const before = sourceChecksum(tmp);
     await fs.writeFile(path.join(tmp, 'load', 'README.md'), 'updated instructions');
-    await fs.writeFile(path.join(tmp, 'load', '__pycache__', 'runner.py'), 'cached bytes');
+    await fs.writeFile(path.join(tmp, 'load', '__pycache__', 'v2_runner.py'), 'cached bytes');
     expect(sourceChecksum(tmp)).toBe(before);
-    await fs.writeFile(path.join(tmp, 'load', 'runner.py'), 'run=2');
+    await fs.writeFile(path.join(tmp, 'load', 'v2_runner.py'), 'run=2');
     const changed = sourceChecksum(tmp); expect(changed).not.toBe(before);
-    await fs.rename(path.join(tmp, 'load', 'runner.py'), path.join(tmp, 'load', 'different.py'));
+    await fs.rename(path.join(tmp, 'load', 'v2_runner.py'), path.join(tmp, 'load', 'different.py'));
     expect(sourceChecksum(tmp)).not.toBe(changed);
   } finally { await fs.rm(tmp, {recursive: true, force: true}); }
 });
@@ -95,24 +98,26 @@ describe('load fixture and database evidence', () => {
     expect(fixture.messages.every(row => memberships.has(`${row.senderId}:${row.roomId}`))).toBe(true);
   });
   const message = {id: '11111111-1111-4111-8111-111111111111', roomId: fixture.rooms[0].id, senderId: fixture.users[0].id, content: 'test send', sentAt: 1800000000000n};
-  const attempt = {transport: 'socket', senderId: message.senderId, roomId: message.roomId, phase: 'measure', outcome: 'success', messageId: message.id, contentHash: sha256(message.content)};
-  const evidence = (messages = [...fixture.messages, message], attempts = [attempt]) => verifyEvidence(fixture, messages, attempts, fixture.memberships);
-  test('requires exact persisted IDs, sender, room and content instead of approximate counts', () => {
-    expect(evidence().valid).toBe(true);
-    expect(evidence(fixture.messages).valid).toBe(false);
-    expect(evidence([...fixture.messages, {...message, content: 'wrong'}]).valid).toBe(false);
-    expect(evidence([...fixture.messages, {...message, senderId: fixture.users[1].id}]).valid).toBe(false);
-    expect(evidence([...fixture.messages, {...message, roomId: fixture.rooms[1].id}]).valid).toBe(false);
-    expect(evidence(undefined, [attempt, attempt]).valid).toBe(false);
+  const evidence = (changes = {}) => snapshotEvidence(fixture, {messages:[...fixture.messages,message], users:fixture.users, rooms:fixture.rooms, memberships:fixture.memberships, sessions:100, credentials:100, ...changes}, 'a'.repeat(32), 42);
+  test('snapshots only added rows with exact DTO values for offline evidence matching', () => {
+    const result=evidence();expect(result.fixtureValid).toBe(true);expect(result.fixtureMessages).toBe(11000);
+    expect(result.messages).toEqual([{...message,sentAt:String(message.sentAt)}]);
+    expect(result.runNonce).toBe('a'.repeat(32));expect(result.snapshotAt).toBe(42);
+    expect(JSON.stringify(result)).not.toMatch(/sessionId|passwordHash|databaseUrl/);
   });
-  test('keeps unknown timeout outcomes indeterminate and rejects unaccounted rows', () => {
-    const result = evidence(undefined, [{...attempt, outcome: 'indeterminate', messageId: null}]);
-    expect(result.valid).toBe(true); expect(result.successfulAttempts).toBe(0); expect(result.indeterminateAttempts).toBe(1); expect(result.uncorrelatedDatabaseMessages).toBe(1);
-    expect(evidence(undefined, []).valid).toBe(false);
-    expect(evidence(undefined, [{...attempt, outcome: 'success', messageId: null}]).valid).toBe(false);
+  test('snapshot collection does not infer outcomes from persisted row counts', () => {
+    const added=evidence();expect(added.fixtureValid).toBe(true);expect(added.messages).toHaveLength(1);
+    const empty=evidence({messages:fixture.messages});expect(empty.fixtureValid).toBe(true);expect(empty.messages).toEqual([]);
+    expect(added).not.toHaveProperty('successfulAttempts');expect(added).not.toHaveProperty('indeterminateAttempts');
   });
-  test('detects unauthorized messages and modified seeded history', () => {
-    expect(evidence([...fixture.messages, {...message, senderId: fixture.users[1].id}]).errors.some(error => error.includes('Unauthorized'))).toBe(true);
-    expect(evidence([{...fixture.messages[0], content: 'changed'}, ...fixture.messages.slice(1), message]).valid).toBe(false);
+  test.each(['content','senderId','roomId','sentAt'])('detects modified seeded history field %s', field => {
+    const messages=[{...fixture.messages[0],[field]:field === 'sentAt' ? 0n : 'changed'},...fixture.messages.slice(1),message];
+    expect(evidence({messages}).fixtureValid).toBe(false);
+  });
+  test.each([
+    ['users',fixture.users.slice(1)], ['rooms',fixture.rooms.slice(1)],
+    ['memberships',fixture.memberships.slice(1)], ['sessions',99], ['credentials',99],
+  ])('detects changed fixture %s', (key,value) => {
+    const result=evidence({[key]:value});expect(result.fixtureValid).toBe(false);expect(result.errors.length).toBeGreaterThan(0);
   });
 });

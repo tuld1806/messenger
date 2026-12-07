@@ -13,8 +13,8 @@ const publicDatabase = url => ({host: url.hostname, port: Number(url.port || 543
 
 function parseArgs(action, argv) {
   const allowed = {
-    prepare: ['environment', 'run-id', 'seed'],
-    run: ['environment', 'run-id', 'seed', 'scenario', 'users', 'spawn-rate', 'warmup-seconds', 'measure-seconds', 'drain-seconds', 'timeout-seconds', 'smoke'],
+    prepare: ['environment', 'run-id', 'seed', 'measurement-version'],
+    run: ['environment', 'run-id', 'seed', 'scenario', 'users', 'spawn-rate', 'warmup-seconds', 'measure-seconds', 'timeout-seconds', 'measurement-version', 'workers', 'observation-seconds', 'kind'],
     verify: ['environment', 'run-id', 'seed'], report: ['environment', 'run-id', 'seed'], cleanup: ['environment', 'run-id', 'seed'],
   }[action];
   if (!allowed) throw new Error('Expected action: prepare, run, verify, report or cleanup.');
@@ -23,7 +23,6 @@ function parseArgs(action, argv) {
     const item = argv[i];
     if (!item.startsWith('--') || !allowed.includes(item.slice(2)) || Object.hasOwn(args, item.slice(2))) throw new Error(`Unknown or duplicate argument: ${item.startsWith('--') ? item.split('=')[0] : '(positional)'}`);
     const name = item.slice(2);
-    if (name === 'smoke') { args.smoke = true; continue; }
     if (!argv[i + 1] || argv[i + 1].startsWith('--')) throw new Error(`Missing value: --${name}`);
     args[name] = argv[++i];
   }
@@ -32,17 +31,19 @@ function parseArgs(action, argv) {
   if (['prepare', 'run'].includes(action) && !args.environment) throw new Error('--environment is required.');
   if (action === 'prepare' && args.seed === undefined) throw new Error('--seed is required.');
   if (args.seed !== undefined) args.seed = numberArgument(args.seed, '--seed', 0, 4294967295);
+  if (['prepare', 'run'].includes(action)) args['measurement-version'] = numberArgument(args['measurement-version'] ?? '2', '--measurement-version', 2, 2);
   if (action === 'run') {
-    if (!SCENARIOS.includes(args.scenario)) throw new Error(`--scenario must be ${SCENARIOS.join(', ')}.`);
-    for (const name of ['users', 'spawn-rate', 'warmup-seconds', 'measure-seconds', 'drain-seconds']) {
-      args[name] = numberArgument(args[name], `--${name}`, name === 'warmup-seconds' ? 0 : 1, name === 'users' ? 100 : 86400);
-    }
-    args['timeout-seconds'] = numberArgument(args['timeout-seconds'] === undefined ? '5' : args['timeout-seconds'], '--timeout-seconds', 1, 120);
-    if (args.smoke) {
-      if (args.users < 2) throw new Error('Smoke requires at least two users.');
-    } else if (![50, 100].includes(args.users) || args['spawn-rate'] !== 5 || args['warmup-seconds'] !== 60 || args['measure-seconds'] !== 180 || args['drain-seconds'] !== 10) {
-      throw new Error('Baseline requires 50/100 users, spawn rate 5, warmup 60, measurement 180 and drain 10; use --smoke for short checks.');
-    }
+    args.kind ??= 'baseline';
+    if (!['smoke','calibration','baseline'].includes(args.kind)) throw new Error('--kind must be smoke, calibration or baseline.');
+    args.scenario ??= args.kind === 'calibration' ? 'hot-room-chat' : undefined;
+    const defaults = {users: args.kind === 'smoke' ? 3 : 100, 'spawn-rate':5, 'warmup-seconds':args.kind === 'smoke' ? 2 : args.kind === 'calibration' ? 15 : 60, 'measure-seconds':args.kind === 'smoke' ? 5 : args.kind === 'calibration' ? 30 : 180, workers:2, 'timeout-seconds':5, 'observation-seconds':30};
+    for (const [key,value] of Object.entries(defaults)) args[key] = numberArgument(String(args[key] ?? value), `--${key}`, key === 'warmup-seconds' ? 0 : 1, key === 'users' ? 100 : 86400);
+    if (!SCENARIOS.includes(args.scenario)) throw new Error('--scenario is required and must name a supported workload.');
+    if (args.workers !== 2 || args['timeout-seconds'] !== 5 || args['observation-seconds'] !== 30 || args['spawn-rate'] !== 5) throw new Error('v2 requires two workers, spawn rate 5, response deadline 5 and observation horizon 30.');
+    if (args.users < 3) throw new Error('v2 requires at least three users across two workers.');
+    if (args.kind === 'calibration' && (args.users !== 100 || args.scenario !== 'hot-room-chat' || args['warmup-seconds'] !== 15 || args['measure-seconds'] !== 30)) throw new Error('Calibration requires hot-room-chat 100 users, warmup 15 and measurement 30.');
+    if (args.kind === 'baseline' && (![50,100].includes(args.users) || args['warmup-seconds'] !== 60 || args['measure-seconds'] !== 180)) throw new Error('v2 baseline requires 50/100 users, warmup 60 and measurement 180.');
+    return args;
   }
   return args;
 }
@@ -67,7 +68,7 @@ function validateConfig(env, runId) {
   if (!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(runId || '')) throw new Error('Invalid run identifier.');
   const database = publicDatabase(url);
   const targetHash = sha256(JSON.stringify(database));
-  const config = {databaseUrl, database, targetHash, uploadBase: roots[0], artifactBase: roots[1], uploadRoot: path.join(roots[0], runId), artifactRoot: path.join(roots[1], runId), python: env.LOAD_PYTHON, runId, projectName: `messenger-load-${sha256(`${roots[1]}:${targetHash}:${runId}`).slice(0, 16)}`};
+  const config = {databaseUrl, database, targetHash, uploadBase: roots[0], artifactBase: roots[1], uploadRoot: path.join(roots[0], runId), artifactRoot: path.join(roots[1], runId), python: env.LOAD_PYTHON, postgresPid: /^\d+$/.test(env.LOAD_POSTGRES_PID || '') && Number(env.LOAD_POSTGRES_PID) > 1 ? Number(env.LOAD_POSTGRES_PID) : null, runId, projectName: `messenger-load-${sha256(`${roots[1]}:${targetHash}:${runId}`).slice(0, 16)}`};
   return config;
 }
 
@@ -82,8 +83,11 @@ async function noSymlinkPath(target) {
 }
 
 async function writeJson(file, value, privateFile = false) {
-  await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`, {mode: privateFile ? 0o600 : 0o644});
-  if (privateFile) await fs.chmod(file, 0o600);
+  const temporary = `${file}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  try {
+    await fs.writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, {mode: privateFile ? 0o600 : 0o644, flag:'wx'});
+    await fs.rename(temporary, file);
+  } finally { await fs.rm(temporary, {force:true}); }
 }
 
 async function readJson(file) { return JSON.parse(await fs.readFile(file, 'utf8')); }
@@ -145,6 +149,10 @@ function metadata() {
   return {commit: git(['rev-parse', 'HEAD']), dirty: Boolean(git(['status', '--porcelain'])), sourceChecksum: sourceChecksum(), sourceChecksumAlgorithm: 'sha256-path-bytes-v1', node: process.version, os: {platform: os.platform(), release: os.release(), architecture: os.arch(), cpus: os.availableParallelism(), ramBytes: os.totalmem()}, versions: {prisma: require('@prisma/client/package.json').version, socketIo: require('socket.io/package.json').version}, createdAt: new Date().toISOString()};
 }
 
+function successfulShutdown(status) {
+  return Boolean(status && status.forced === false && status.exitCode === 0 && status.signal === null);
+}
+
 async function runProcess(command, args, {env = process.env, log, timeout = 120000, onSpawn} = {}) {
   const handle = log ? await fs.open(log, 'a') : null;
   try {
@@ -179,4 +187,4 @@ async function assertConnection(prisma, config) {
   if (row.name !== config.database.name || row.schema !== 'public') throw new Error('Connected database/schema differs from the explicit load target.');
 }
 
-module.exports = {ROOT, SCENARIOS, sha256, parseArgs, validateConfig, noSymlinkPath, writeJson, readJson, loadManifest, seededUuid, fixtureForSeed, sourceChecksum, metadata, runProcess, composeEnv, compose, assertConnection};
+module.exports = {ROOT, SCENARIOS, sha256, parseArgs, validateConfig, noSymlinkPath, writeJson, readJson, loadManifest, seededUuid, fixtureForSeed, sourceChecksum, metadata, successfulShutdown, runProcess, composeEnv, compose, assertConnection};

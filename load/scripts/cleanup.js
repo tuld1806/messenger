@@ -10,7 +10,6 @@ async function cleanup(config, args) {
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   const owner = await readJson(path.join(config.uploadRoot, '.messenger-load-owner.json'));
   if (owner.runId !== config.runId || owner.targetHash !== config.targetHash) throw new Error('Upload ownership marker does not match the load run.');
-  if (manifest.environment === 'local') await compose(config, ['stop', 'app', 'locust']);
   if (manifest.fixtureIds) {
     const fixture = fixtureForSeed(manifest.seed);
     if (manifest.fixture.checksum !== fixture.checksum || JSON.stringify(manifest.fixtureIds.users) !== JSON.stringify(fixture.users.map(row => row.id)) || JSON.stringify(manifest.fixtureIds.rooms) !== JSON.stringify(fixture.rooms.map(row => row.id))) throw new Error('Fixture identity does not match the guarded run.');

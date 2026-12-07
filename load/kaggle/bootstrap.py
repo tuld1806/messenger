@@ -100,12 +100,17 @@ def extract(archive, destination):
 
 
 class KaggleLoad:
-    def __init__(self, repo, workspace, commit):
+    def __init__(self, repo, workspace, commit, *, run_prefix=None):
         self.repo = pathlib.Path(repo).resolve()
         self.root = pathlib.Path(workspace).resolve()
         if not self.root.is_relative_to(pathlib.Path("/kaggle/working")) or self.root == pathlib.Path("/kaggle/working"):
             raise ValueError("Use a dedicated workspace under /kaggle/working.")
         self.root.mkdir(parents=True, exist_ok=True)
+        if (self.root / "kaggle-matrix-status.json").exists() or (self.root / "postgres").exists() or (self.root / "artifacts/load").exists():
+            raise RuntimeError("Workspace already has run state; use a new workspace and select a subset with fresh run IDs.")
+        self.run_prefix = run_prefix or f"kaggle-v2-{secrets.token_hex(4)}"
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,29}", self.run_prefix):
+            raise ValueError("Run prefix must be 1..30 lowercase letters, digits, hyphens or underscores.")
         if not re.fullmatch(r"[0-9a-f]{40}", commit):
             raise ValueError("Explicit full commit is required.")
         if command(["git", "-C", self.repo, "rev-parse", "HEAD"]) != commit:
@@ -118,10 +123,11 @@ class KaggleLoad:
         self.env = os.environ.copy()
         self.db_port = 55432
         self.rows = [{"environment": "kaggle", "scenario": scenario, "users": users,
-                      "repetition": repeat, "runId": f"kaggle-{scenario}-{users}-r{repeat}",
+                      "repetition": repeat, "runKey": f"{scenario}-{users}-r{repeat}", "runId": f"{self.run_prefix}-{scenario}-{users}-r{repeat}",
                       "status": "NOT RUN", "reason": "Not executed in this notebook session"}
                      for scenario in SCENARIOS for users in (50, 100) for repeat in (1, 2, 3)]
-        self.write_status()
+        with open(self.root / "kaggle-matrix-status.json", "x") as initial:
+            initial.write(json.dumps({"commit": self.commit, "measurementVersion": 2, "rows": self.rows}, indent=2) + "\n")
 
     @property
     def sudo(self):
@@ -129,7 +135,12 @@ class KaggleLoad:
 
     def write_status(self):
         target = self.root / "kaggle-matrix-status.json"
-        target.write_text(json.dumps({"commit": self.commit, "rows": self.rows}, indent=2) + "\n")
+        temporary = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+        try:
+            temporary.write_text(json.dumps({"commit": self.commit, "measurementVersion": 2, "rows": self.rows}, indent=2) + "\n")
+            os.replace(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def install_tools(self):
         tools = self.root / "tools"
@@ -278,41 +289,104 @@ class KaggleLoad:
                 input_text=f"CREATE ROLE messenger_load LOGIN PASSWORD '{app_password}';\nCREATE DATABASE messenger_load OWNER messenger_load;\n")
         self.env.update({"LOAD_DATABASE_URL": f"postgresql://messenger_load:{urllib.parse.quote(app_password, safe='')}@127.0.0.1:{self.db_port}/messenger_load",
                          "LOAD_UPLOAD_ROOT": str(self.root / "uploads"), "LOAD_ARTIFACT_ROOT": str(self.root / "artifacts/load"),
-                         "LOAD_PYTHON": str(self.python)})
+                         "LOAD_PYTHON": str(self.python),
+                         "LOAD_POSTGRES_PID": str(self.postmaster_pid())})
+
+    def postmaster_pid(self):
+        # Popen.pid may be runuser; only PostgreSQL's own PID file names postmaster.
+        pid = int((self.data / "postmaster.pid").read_text().splitlines()[0])
+        if pid <= 1:
+            raise RuntimeError("Invalid owned PostgreSQL postmaster PID.")
+        os.kill(pid, 0)
+        return pid
 
     def cli(self, action, run_id, *extra):
         args = [self.node, self.repo / "load/scripts/cli.js", action,
                 "--environment", "kaggle", "--run-id", run_id, *extra]
         return command(args, cwd=self.repo, env=self.env)
 
-    def run_one(self, scenario, users, run_id, *, smoke=False):
+    def run_one(self, scenario, users, run_id, *, smoke=False, kind=None):
+        kind = kind or ("smoke" if smoke else "baseline")
         try:
-            self.cli("prepare", run_id, "--seed", "20261206")
-            timing = ["--warmup-seconds", "2", "--measure-seconds", "5", "--drain-seconds", "10", "--smoke"] if smoke else [
-                "--warmup-seconds", "60", "--measure-seconds", "180", "--drain-seconds", "10"]
+            self.cli("prepare", run_id, "--seed", "20261206", "--measurement-version", "2")
+            warmup, measure = {"smoke": (2, 5), "calibration": (15, 30), "baseline": (60, 180)}[kind]
             self.cli("run", run_id, "--scenario", scenario, "--users", str(users), "--spawn-rate", "5",
-                     "--timeout-seconds", "5", *timing)
-            self.cli("verify", run_id)
-            self.cli("report", run_id)
+                     "--measurement-version", "2", "--workers", "2", "--kind", kind,
+                     "--timeout-seconds", "5", "--observation-seconds", "30",
+                     "--warmup-seconds", str(warmup), "--measure-seconds", str(measure))
+            # A completed application correctness failure remains a result; the
+            # quality gate separately blocks incomplete or saturated generators.
+            with contextlib.suppress(subprocess.CalledProcessError):
+                self.cli("verify", run_id)
+            with contextlib.suppress(subprocess.CalledProcessError):
+                self.cli("report", run_id)
+            report = pathlib.Path(self.env["LOAD_ARTIFACT_ROOT"]) / run_id / "report.json"
+            return json.loads(report.read_text()) if report.is_file() else None
         finally:
-            # CLI closes its own app/generator on failure too. Preserve reports and logs.
             manifest = pathlib.Path(self.env["LOAD_ARTIFACT_ROOT"]) / run_id / "manifest.json"
             if manifest.is_file():
                 with contextlib.suppress(subprocess.CalledProcessError):
                     self.cli("report", run_id)
                 self.cli("cleanup", run_id)
 
-    def run(self, *, matrix=False):
+    def require_qualification(self, run_id, kind="calibration"):
+        folder = pathlib.Path(self.env["LOAD_ARTIFACT_ROOT"]) / run_id
+        try:
+            quality = json.loads((folder / "measurement-quality.json").read_text())
+            report = json.loads((folder / "report.json").read_text())
+            monitor = json.loads((folder / "monitor-summary.json").read_text())
+            if not all(isinstance(value, dict) for value in (quality, report, monitor)):
+                raise ValueError("Gate artifacts must be JSON objects.")
+        except (OSError, ValueError) as error:
+            raise RuntimeError("Final run evidence is missing or malformed; automatic scheduling stopped. Inspect report.json, measurement-quality.json and monitor-summary.json in this workspace.") from error
+        # FAILED alone may describe application correctness and remains a result.
+        # Every smoke needs complete execution/capture/monitoring before the next
+        # run. Smoke does not evaluate generator qualification; keep its null
+        # values unchanged. Calibration/baseline also require the generator gate.
+        generator_ok = kind == "smoke" or (quality.get("generatorQualified") is True
+                                            and report.get("generatorQualified") is True)
+        if (not all(value.get("measurementVersion") == 2 for value in (quality, report, monitor))
+                or quality.get("executionStatus") != "DONE" or quality.get("evidenceComplete") is not True
+                or report.get("executionStatus") != "DONE" or report.get("evidenceComplete") is not True
+                or not generator_ok
+                or not isinstance(report.get("monitor"), dict) or report["monitor"].get("evidenceComplete") is not True
+                or monitor.get("evidenceComplete") is not True):
+            raise RuntimeError("Generator qualification, final lifecycle or monitoring evidence failed; automatic scheduling stopped. Inspect report.json, measurement-quality.json and monitor-summary.json; retry in a new workspace.")
+        return quality
+
+    def select_rows(self, subset=None):
+        if not subset:
+            return self.rows
+        if len(subset) != len(set(subset)):
+            raise ValueError("Subset contains duplicate run keys.")
+        selected = [row for row in self.rows if row["runId"] in subset or row.get("runKey") in subset]
+        if len(selected) != len(subset):
+            raise ValueError("Unknown subset run key; use scenario-users-rN from the new status table.")
+        return selected
+
+    def run(self, *, matrix=False, subset=None):
+        selected = self.select_rows(subset)
+        if subset and not matrix:
+            raise ValueError("Subset requires matrix=True.")
         for scenario in SCENARIOS:
-            self.run_one(scenario, 3, f"kaggle-smoke-{scenario}", smoke=True)
+            smoke_id = f"{self.run_prefix}-smoke-{scenario}"
+            self.run_one(scenario, 3, smoke_id, kind="smoke")
+            self.require_qualification(smoke_id, kind="smoke")
+        calibration = f"{self.run_prefix}-qualification-hot-100"
+        self.run_one("hot-room-chat", 100, calibration, kind="calibration")
+        self.require_qualification(calibration)
         if not matrix:
             return self.rows
-        for row in self.rows:
+        for row in selected:
             try:
-                self.run_one(row["scenario"], row["users"], row["runId"])
-                row.update(status="DONE", reason=None)
+                row.update(status="RUNNING", reason=None)
+                self.write_status()
+                result = self.run_one(row["scenario"], row["users"], row["runId"], kind="baseline")
+                row.update(status=(result or {}).get("status", "FAILED"), reason=None)
+                # Recheck each baseline before automatically scheduling the next.
+                self.require_qualification(row["runId"])
             except Exception as error:
-                row.update(status="FAILED", reason=type(error).__name__ + "; inspect run artifacts")
+                row.update(status="FAILED", reason=type(error).__name__ + "; inspect run artifacts; retry subset in a NEW workspace")
                 raise
             finally:
                 self.write_status()
@@ -347,13 +421,17 @@ def main():
     parser.add_argument("--commit", required=True, help="Full 40-character commit pushed to tuld1806/messenger")
     parser.add_argument("--workspace", default="/kaggle/working/messenger-base-load")
     parser.add_argument("--matrix", action="store_true", help="Run all 18 baseline rounds after smoke (over one hour)")
+    parser.add_argument("--subset", nargs="+", help="Fresh-workspace retry keys, e.g. hot-room-chat-100-r2; requires --matrix")
+    parser.add_argument("--run-prefix", help="Optional fresh run ID prefix (default random)")
     args = parser.parse_args()
+    if args.subset and not args.matrix:
+        parser.error("--subset requires --matrix")
     repo = checkout_source(args.workspace, args.commit)
-    load = KaggleLoad(repo, args.workspace, args.commit)
+    load = KaggleLoad(repo, args.workspace, args.commit, run_prefix=args.run_prefix)
     try:
         load.install_tools()
         load.start_database()
-        load.run(matrix=args.matrix)
+        load.run(matrix=args.matrix, subset=args.subset)
     finally:
         load.close()
 
