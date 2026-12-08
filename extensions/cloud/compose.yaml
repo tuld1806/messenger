@@ -1,0 +1,118 @@
+name: messenger-cloud
+x-app: &app
+  build:
+    context: ../..
+    dockerfile: extensions/cloud/Dockerfile
+  init: true
+  volumes:
+    - uploads:/app/storage
+  environment: &core-env
+    NODE_ENV: production
+    PORT: '3000'
+    DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL with hostname db}
+    SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-86400}
+    UPLOAD_ROOT: /app/storage
+    CORS_ORIGINS: ${CORS_ORIGINS:-}
+  healthcheck:
+    test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    interval: 10s
+    timeout: 5s
+    retries: 6
+x-cloud-env: &cloud-env
+  <<: *core-env
+  CLOUD_VARIANT: combined
+  CLOUD_SCOPE: ${CLOUD_SCOPE:-}
+  REDIS_URL: redis://redis:6379
+  S3_INTERNAL_ENDPOINT: http://minio:9000
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_REGION: ${S3_REGION:-}
+  S3_PROVIDER: minio
+  S3_CORS_MANAGED_EXTERNALLY: '1'
+  STORAGE_CORS_ORIGINS: ${STORAGE_CORS_ORIGINS:-}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+services:
+  db:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  baseline:
+    <<: *app
+    profiles: [baseline]
+    environment:
+      <<: *core-env
+      CLOUD_VARIANT: baseline
+    ports: ['127.0.0.1:${PORT:-3000}:3000']
+    depends_on:
+      db: {condition: service_healthy}
+  combined:
+    <<: *app
+    profiles: [combined]
+    environment: *cloud-env
+    ports: ['127.0.0.1:${PORT:-3000}:3000']
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      minio: {condition: service_healthy}
+  redis:
+    image: redis:6.0.16
+    profiles: [combined]
+    command: [redis-server, --save, '', --appendonly, 'no']
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  minio:
+    image: messenger-minio:RELEASE.2025-04-22T22-12-26Z
+    build:
+      context: ../..
+      dockerfile: extensions/cloud/Dockerfile.minio
+    pull_policy: build
+    profiles: [combined]
+    entrypoint: [/bin/sh, -ec]
+    command: ['test -n "$$MINIO_ROOT_USER" && test -n "$$MINIO_ROOT_PASSWORD" || { echo "Set S3 credentials explicitly" >&2; exit 1; }; exec minio server /data --console-address :9001']
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-}
+      MINIO_API_CORS_ALLOW_ORIGIN: ${STORAGE_CORS_ORIGINS:-}
+    ports: ['127.0.0.1:${S3_PORT:-9000}:9000', '127.0.0.1:${S3_CONSOLE_PORT:-9001}:9001']
+    volumes: [minio_data:/data]
+  # Run explicitly: --profile baseline run --rm baseline-migrate
+  baseline-migrate:
+    <<: *app
+    profiles: [setup]
+    environment:
+      <<: *core-env
+      CLOUD_VARIANT: baseline
+    command: [sh, -ec, 'npm run db:deploy']
+    healthcheck: {disable: true}
+    depends_on:
+      db: {condition: service_healthy}
+  # Run explicitly before combined startup: --profile combined run --rm setup
+  setup:
+    <<: *app
+    profiles: [setup]
+    environment:
+      <<: *cloud-env
+      # Preflight runs inside Compose; browser URLs are verified from the host.
+      S3_PUBLIC_ENDPOINT: http://minio:9000
+    command: [sh, -ec, 'npm run db:deploy && node extensions/cloud/scripts/migrate.js --database-url "$$DATABASE_URL" && node extensions/cloud/scripts/storage-preflight.js --setup']
+    healthcheck: {disable: true}
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      minio: {condition: service_healthy}
+volumes:
+  postgres_data:
+  uploads:
+  minio_data:

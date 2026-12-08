@@ -1,14 +1,38 @@
-# Messenger — base Node.js
+# Messenger — baseline và Rate Limiting + Valet Key
 
 Base gồm bốn giai đoạn refactor với **Node.js 24.23.0 / Express 5.2.1 / Prisma 7.10.1 / PostgreSQL 16**, tài khoản, session lưu database và hồ sơ người dùng. Schema có đủ tám bảng theo `ktpm-chatroom`.
 
-Phòng public/private, invite, moderation và permissions được nối với nhắn tin HTTP/Socket.IO, file/avatar trên filesystem và giao diện HTML/CSS/JS modules phong cách Discord. Mở `/` để sử dụng hoặc `/api-docs` để thử API. Bộ kiểm thử tải Locust và notebook Kaggle được hướng dẫn trong [load/README.md](load/README.md); trạng thái từng lượt được ghi trong báo cáo giai đoạn 4.
+Phòng public/private, invite, moderation và permissions được nối với nhắn tin HTTP/Socket.IO, file/avatar trên filesystem và giao diện HTML/CSS/JS modules phong cách Discord. Mở `/` để sử dụng hoặc `/api-docs` để thử API.
 
-Lộ trình và tên chuẩn: [docs/refactor](docs/refactor/00_TU_KHOA_VA_QUY_TAC.md). Các tài liệu cloud ngoài thư mục này là cải tiến về sau. Không chuyển dữ liệu hoặc áp migration mới lên MySQL cũ.
+Bản cải tiến nằm trong `extensions/cloud/`, bổ sung **Rate Limiting bằng Redis** và **Valet Key cho attachment**: trình duyệt gửi byte tệp trực tiếp tới object storage, ứng dụng nhận metadata và tham chiếu. Hai pattern cùng bật trong variant `combined`; variant `baseline` dùng ứng dụng gốc. Source baseline trong `src/`, `public/`, `prisma/` và package/Docker/Compose gốc được giữ nguyên.
 
-## Chạy backend tại máy
+## Trạng thái và đường chạy
 
-Cần Node.js 24 (có thể dùng `nvm use`) và Docker Compose để chạy PostgreSQL 16. Thao tác dưới đây dùng database phát triển mới `messenger_dev`.
+| Phần | Trạng thái | Tài liệu |
+| --- | --- | --- |
+| Baseline | Có ứng dụng và kiểm thử chức năng | Các mục baseline bên dưới |
+| Combined: Rate Limiting + Valet | Đã triển khai, kiểm thử native | [Extension](extensions/cloud/README.md), [kết quả xác minh](extensions/cloud/VALIDATION.md) |
+| Dùng thử combined trên local | Cấu hình thủ công sau khi có Node/PostgreSQL/Redis/MinIO | [Hướng dẫn local](extensions/cloud/LOCAL_QUICKSTART.md) |
+| Bootstrap máy mới/local/Kaggle | Đã có bootstrap native sở hữu runtime, hỗ trợ Linux/amd64; lifecycle PostgreSQL đầy đủ **NOT RUN** vì chưa có binary PostgreSQL 16 đã ghim | [Bootstrap](tools/native/README.md), [bàn giao](docs/BAN_GIAO_LOCAL_KAGGLE.md) |
+| Bộ công cụ so sánh K0–K5 | Đã có mã trong `load/comparison/`, báo cáo và comparator; kiểm thử tooling đã chạy | [Hướng dẫn bộ tải](load/README.md), [hợp đồng](load/comparison/contract.md) |
+| Notebook Kaggle | Có một notebook nguồn; còn `SOURCE_COMMIT` placeholder nên phải export bằng SHA đã công bố | [Notebook](load/kaggle/messenger_patterns_comparison.ipynb), [hướng dẫn bộ tải](load/README.md) |
+
+Toàn bộ mã nguồn, bootstrap, bộ công cụ K0–K5 và notebook nằm trong **một repo** `tuld1806/messenger`. Notebook nguồn hiện giữ `SOURCE_COMMIT` bằng 40 số 0; sau khi commit chứa mã đã được công bố, phải dùng `load/comparison/export-notebook.py` để tạo file bàn giao với SHA 40 ký tự. Chỉ file đã export mới đủ thông tin để clone đúng commit trên Kaggle.
+
+`/tmp` trên máy phát triển chỉ là nơi đã dùng để kiểm thử. Người nhận repo không cần có sẵn các thư mục đó. Bootstrap tạo runtime riêng từ phiên bản/checksum được khai báo trong repo; không dùng daemon, database, credential hay file env cũ. Bootstrap native hiện chỉ nhắm Linux/amd64 (Ubuntu/WSL2 trên kiến trúc tương thích).
+
+Lộ trình baseline: [docs/refactor](docs/refactor/00_TU_KHOA_VA_QUY_TAC.md). Thiết kế cải tiến: [Rate Limiting + Valet và phép đo](docs/superpowers/specs/2026-12-07-rate-limiting-valet-kaggle-design.md). Không chuyển dữ liệu hoặc áp migration mới lên MySQL cũ.
+
+## Chạy baseline tại máy
+
+Cần Node.js **24.23.0** (`nvm install` rồi `nvm use` nếu đã cài nvm) và PostgreSQL **16**. Ví dụ dưới dùng Docker Compose cho database; nếu PostgreSQL đã chạy native, tạo database/user tương ứng rồi bỏ lệnh Compose. Các lệnh dùng terminal Bash trên Linux/Ubuntu/WSL2, từ thư mục gốc repo. Chỉ clone được phần cải tiến sau khi commit chứa các file đó đã được đẩy lên remote.
+
+```bash
+git clone https://github.com/tuld1806/messenger.git
+cd messenger
+```
+
+Thao tác dưới đây dùng database phát triển mới `messenger_dev`:
 
 ```bash
 cp .env.example .env
@@ -33,7 +57,7 @@ Thay `<password>` bằng mật khẩu development đã đặt; các ký tự đ�
 
 Tạo migration tiếp theo trên database development bằng `npm run db:migrate -- --name <ten>`. Startup không tự migrate. `db:deploy` có thể chạy lại và chỉ áp migration còn thiếu; không dùng `db push` thay migration.
 
-## Chạy cả app và database bằng Docker
+## Chạy baseline và database bằng Docker
 
 `.env.example` dành cho Node chạy trên host. Với app ở container, chỉ rõ `DATABASE_URL` có hostname `db` thay vì `127.0.0.1`, cùng database/user/password của dịch vụ PostgreSQL:
 
@@ -123,10 +147,13 @@ Socket text command `message:send {roomId,content}` trả ack `{ok:true,data}` h
 UI lưu phiên trong sessionStorage, render text an toàn, dedupe UUID giữa ack/HTTP và broadcast, giữ bản nháp khi lỗi. Reconnect tải lại snapshot REST gồm sửa/xóa đã lỡ, reset cursor; không tự gửi lại lệnh, không buffer gửi offline. Ack timeout hiển thị kết quả chưa xác định và yêu cầu người dùng kiểm tra lịch sử. UI desktop ba vùng, mobile có drawer, hỗ trợ thu âm attachment khi browser/microphone cho phép.
 
 
-## Kiểm thử
+## Kiểm thử chức năng
+
+Hai suite `tests/unit/load.test.js` và `tests/unit/loadCleanup.test.js` còn import công cụ trong `load/` đã bị xóa trước triển khai cải tiến. Vì vậy, `npm test`/`npm run test:unit` toàn repo hiện chưa phải lệnh nghiệm thu đạt. Lệnh dưới kiểm unit của ứng dụng, loại rõ hai suite bộ tải đó; việc migrate chúng thuộc kế hoạch xây bộ tải mới.
 
 ```bash
-npm run test:unit
+node node_modules/jest/bin/jest.js --runInBand tests/unit \
+  --testPathIgnorePatterns 'tests/unit/load(Cleanup)?\.test\.js'
 
 # Dùng DB test độc lập, tuyệt đối không trỏ tới messenger_dev.
 # Tạo DB bằng user PostgreSQL được chỉ định, ví dụ cho Compose development:
@@ -136,7 +163,7 @@ TEST_UPLOAD_ROOT='./.test-storage/phase3' \
 npm run test:integration
 ```
 
-Integration tests bắt buộc `TEST_DATABASE_URL` có tên database kết thúc `_test`, `TEST_UPLOAD_ROOT` riêng, và chỉ reset dữ liệu trong database đó. Helper tự áp migration; không dùng `.env` làm URL test dự phòng. Bộ test dùng PostgreSQL thật cho constraints, rollback và cạnh tranh transaction. `npm test` chạy tuần tự unit, integration và Chromium E2E, dừng khi một bộ lỗi; do đó cần hai biến test và Chromium đã cài. Server E2E dùng cùng DB test sau khi integration kết thúc.
+Integration tests bắt buộc `TEST_DATABASE_URL` có tên database kết thúc `_test`, `TEST_UPLOAD_ROOT` riêng, và chỉ reset dữ liệu trong database đó. Helper tự áp migration; không dùng `.env` làm URL test dự phòng. Bộ test dùng PostgreSQL thật cho constraints, rollback và cạnh tranh transaction. Chạy unit ứng dụng, integration và Chromium E2E bằng các lệnh tường minh trong mục này; không coi việc loại suite load là toàn bộ `npm test` đạt.
 
 Browser tests dùng database `_test` riêng với server test cổng 3103; helper áp migration và reset đúng database chỉ định:
 
@@ -149,6 +176,8 @@ TEST_UPLOAD_ROOT='./.test-storage/phase3-e2e' npm run test:e2e
 Không chạy các bộ integration reset cùng một DB đồng thời. Chạy integration và E2E song song chỉ khi hai URL trỏ database độc lập.
 
 Seed chỉ nhận `SEED_DATABASE_URL` có tên database kết thúc `_dev`, từ chối `NODE_ENV=production`, upsert user/credential trong transaction và chạy lại không tạo bản sao. Seed không tạo phòng hoặc session, không reset database và không đổi mật khẩu demo đã tồn tại.
+
+Kiểm thử extension và môi trường Redis/MinIO được mô tả trong [README extension](extensions/cloud/README.md#kiểm-thử-chức-năng). Lệnh `npm --prefix extensions/cloud test` hiện gồm kiểm cấu hình Compose nên cần **Docker Compose CLI**, không cần chạy daemon cho hai test cấu hình. Lane native không phụ thuộc CLI Docker còn nằm trong kế hoạch bàn giao. Các kết quả đã chạy và giới hạn xác minh được ghi trong [VALIDATION.md](extensions/cloud/VALIDATION.md).
 
 ## Cấu trúc
 
@@ -163,13 +192,22 @@ prisma/                    Schema PostgreSQL, migration, seed
 src/realtime/              Socket.IO adapter và audience dispatcher
 public/                    HTML/CSS/JS modules
 tests/                     Unit + PostgreSQL integration/system + Playwright
-load/                      Locust, script cô lập dữ liệu thử và notebook Kaggle
+extensions/cloud/          Rate Limiting + Valet, SQL và kiểm thử riêng
+docs/                      Thiết kế, kế hoạch, bàn giao và báo cáo
 ```
 
-## Kiểm thử tải và giới hạn base
+`tools/native/`, `load/comparison/` và `load/kaggle/messenger_patterns_comparison.ipynb` là các đường dẫn đã có trong cây hiện tại. Không dùng các script npm `load:*` cũ; đường chạy mới nằm trong [hướng dẫn bộ tải](load/README.md).
 
-Xem [hướng dẫn tải local/Kaggle](load/README.md) và [báo cáo giai đoạn 4](docs/refactor/04_KIEM_THU_TAI_VA_BAN_GIAO.md#ket-qua-giai-doan-4). Dùng database hậu tố `_load`, role và file root riêng; runner không lấy `.env` development. Notebook clone `tuld1806/messenger` tại commit đã push được chỉ định rõ. Lượt Kaggle chưa thực thi được ghi `NOT RUN`; chưa có SLO hiệu năng.
+## Kiểm thử tải Kaggle
+
+Kịch bản đã chốt so sánh đúng **hai phiên bản**: B = baseline, RV = combined (Rate Limiting + Valet cùng bật). Dùng **50 người trong 5 phòng**, với chat thường, upload tệp và spam; mỗi lượt đo **150 giây**, chạy bốn lượt **B → RV → RV → B**. Tổng thời gian mục tiêu khoảng **17–20 phút sau khi cài môi trường**, chưa tính tải/cài toolchain, và cần ghi thời gian thực tế.
+
+Mã notebook và bộ tải đã có: notebook clone commit đã ghim, gọi bootstrap native, precheck chat/tệp, chạy bốn lượt, kiểm correctness/chất lượng và xuất báo cáo/CSV/JSON/biểu đồ/ZIP. Tuy nhiên, bootstrap chưa có binary PostgreSQL 16 đã ghim để chạy đầy đủ lifecycle; `NATIVE_POSTGRES_BIN` phải được cung cấp cùng binary `initdb` tương ứng. Vì chưa có binary này và chưa có tài khoản/quyền Kaggle để chạy phiên mới, lifecycle PostgreSQL và benchmark Kaggle đều **NOT RUN**. Không có số liệu benchmark thành công trong repo.
+
+Xem [quy trình bàn giao và tiêu chí nghiệm thu](docs/BAN_GIAO_LOCAL_KAGGLE.md), [kế hoạch K0–K5](docs/superpowers/plans/2026-12-07-kaggle-pattern-comparison.md) và [báo cáo baseline lịch sử](docs/refactor/04_KIEM_THU_TAI_VA_BAN_GIAO.md#ket-qua-giai-doan-4). Kết quả cũ trong `messenger-load-result/` không phải bằng chứng đo combined. Lượt chưa chạy phải ghi `NOT RUN`; kiểm thử chức năng local không thay cho số liệu tải Kaggle.
+
+## Dữ liệu và giới hạn baseline
 
 Backup gồm PostgreSQL (`pg_dump` với URL đích chỉ định) **và** toàn bộ `UPLOAD_ROOT`; giữ cùng thời điểm nhất quán bằng cách dừng mutation/app trong khi backup. Restore vào database/root mới, áp dụng đúng phiên bản schema rồi kiểm file/history trước khi sử dụng. Không dùng cleanup tải để reset development. Database thử có thể tạo mới bằng `createdb`, nhưng luôn chọn URL hậu tố `_test` hoặc `_load` đúng công cụ.
 
-Base dùng một app instance, broadcast trong process và filesystem cục bộ. URL attachment là công khai, kể cả file thuộc phòng private. Socket.IO chưa có durable replay hoặc cam kết exactly-once; reconnect cần tải lại REST. Các phương án cloud ngoài `docs/refactor` vẫn là cải tiến về sau.
+Baseline dùng một app instance, broadcast trong process và filesystem cục bộ. URL attachment là công khai, kể cả file thuộc phòng private. Socket.IO chưa có durable replay hoặc cam kết exactly-once; reconnect cần tải lại REST. Combined bổ sung quota và lưu attachment trong object storage nhưng vẫn dùng luồng realtime gốc; xem [giới hạn và hành vi extension](extensions/cloud/README.md).

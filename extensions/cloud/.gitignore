@@ -1,0 +1,3 @@
+# The root storage/ ignore is for runtime files; this directory contains source.
+!storage/
+!storage/**

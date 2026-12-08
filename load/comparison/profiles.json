@@ -1,0 +1,33 @@
+{
+  "id": "chat-upload-spam-short",
+  "seed": 20261206,
+  "variants": ["baseline", "combined"],
+  "runOrder": ["baseline", "combined", "combined", "baseline"],
+  "activeUsers": 50,
+  "activeRooms": 5,
+  "workers": 2,
+  "timing": {"spawnRate": 5, "warmupSeconds": 15, "quiesceSeconds": 30, "measureSeconds": 150, "observationSeconds": 30},
+  "phases": [
+    {"name": "normal", "start": 0, "end": 30},
+    {"name": "upload", "start": 30, "end": 60},
+    {"name": "stress", "start": 60, "end": 120},
+    {"name": "recovery", "start": 120, "end": 150}
+  ],
+  "cohorts": {
+    "normal": {"users": 40, "intervalSeconds": 2, "start": 0, "end": 150},
+    "uploader": {"users": 5, "intervalSeconds": 10, "start": 30, "end": 120, "offsetsSeconds": [0, 2, 4, 6, 8], "fileBytes": 5242880},
+    "spammer": {"users": 5, "intervalSeconds": 0.05, "start": 60, "end": 120}
+  },
+  "textTransportCycle": ["http", "socket", "socket", "socket"],
+  "messageTimeoutSeconds": 5,
+  "uploadTimeoutSeconds": 30,
+  "peerObservationSeconds": 30,
+  "maxInFlightTextPerUser": 128,
+  "maxInFlightCommands": 2048,
+  "maxInFlightUploadsPerUser": 2,
+  "policies": {
+    "messageUser": {"ratePerSecond": 5, "burst": 10},
+    "messageRoom": {"ratePerSecond": 80, "burst": 160},
+    "uploadTicket": {"ratePerSecond": 2, "burst": 4}
+  }
+}

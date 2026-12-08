@@ -1,0 +1,34 @@
+{
+  "node": "24.23.0",
+  "postgresql": "16.16",
+  "redisServer": "6.0.16",
+  "redisDebPackage": "5:6.0.16-1ubuntu1.2",
+  "redisClient": "6.4.0",
+  "awsSdk": "3.1185.0",
+  "minioNativeValidation": {
+    "source": "github.com/minio/minio",
+    "tag": "RELEASE.2025-04-22T22-12-26Z",
+    "version": "v0.0.0-20250422221226-0d7408fc9969",
+    "commit": "0d7408fc9969caf07de6a8c3a84f9fbb10a6739e",
+    "moduleSum": "h1:XqfWRNtM5qMJyGQ4IFsnfHb83fCaRYhrKxJJ0ajXdrQ=",
+    "goModSum": "h1:qXfP53RocEXTwpgEwzAwuudDuilsP6gkBQGRwykavSY=",
+    "go": "go1.27.3 linux/amd64",
+    "build": "GOMAXPROCS=4 go build -buildvcs=false -p 4 -o minio .",
+    "binarySha256": "dd40bd2f15a59f58414f929130d616a062eac5c7cfd4b1253d0ccdcb1a5d44bc"
+  },
+  "composeImages": {
+    "node": "node:24.23.0-bookworm-slim",
+    "postgresql": "postgres:16-bookworm",
+    "redis": "redis:6.0.16",
+    "minio": "quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z"
+  },
+  "composeImageExecutionVerified": false,
+  "nativeArtifacts": {
+    "nodeArchiveSha256": "87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a",
+    "postgresqlSourceSha256": "9d5cd8633043b75740d5d59749c6b7365e6aeb53c47098b1a5e80bb18f87881a",
+    "redisSourceSha256": "8bea58a468bb67bedc92d8c2e44c170e42e6ea02527cbc5d233e92e8d78d1b99",
+    "minioSourceSha256": "1a63209927b9d1fb239b2a776b7b01d1902eff19379a108f4bc7005edcc0968c",
+    "minioBuild": "GOMAXPROCS=2 go build -buildvcs=false -p 2 -o minio .",
+    "minioSourceCommit": "0d7408fc9969caf07de6a8c3a84f9fbb10a6739e"
+  }
+}

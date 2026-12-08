@@ -1,0 +1,27 @@
+{
+  "name": "messenger-cloud-extension",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=24.0.0 <25"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node scripts/run-unit.js",
+    "test:integration": "node scripts/run-integration.js",
+    "test:browser": "node ../../node_modules/@playwright/test/cli.js test -c playwright.config.js",
+    "migrate": "node scripts/migrate.js",
+    "preflight": "node scripts/storage-preflight.js",
+    "gc": "node scripts/gc.js",
+    "verify:baseline": "node scripts/verify-baseline.js",
+    "test:native": "node scripts/run-unit-native.js",
+    "test:packaging": "node --test tests/packaging.test.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1185.0",
+    "@aws-sdk/s3-presigned-post": "3.1185.0",
+    "@aws-sdk/s3-request-presigner": "3.1185.0",
+    "redis": "6.4.0"
+  }
+}

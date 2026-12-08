@@ -6,7 +6,9 @@ storage/
 coverage/
 load-results/
 .test-storage/
-/ktpm-chatroom/
+tests/
+artifact/
+messenger-load-result/
 
 /test-results/
 /playwright-report/

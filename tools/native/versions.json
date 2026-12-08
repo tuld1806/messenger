@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "platform": "linux-amd64",
+  "node": {
+    "version": "24.23.0",
+    "url": "https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-x64.tar.gz",
+    "sha256": "87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a"
+  },
+  "postgresql": {
+    "version": "16.16",
+    "url": "https://ftp.postgresql.org/pub/source/v16.16/postgresql-16.16.tar.bz2",
+    "sha256": "9d5cd8633043b75740d5d59749c6b7365e6aeb53c47098b1a5e80bb18f87881a",
+    "source": "postgresql.org"
+  },
+  "redis": {
+    "version": "6.0.16",
+    "url": "https://github.com/redis/redis/archive/refs/tags/6.0.16.tar.gz",
+    "sha256": "8bea58a468bb67bedc92d8c2e44c170e42e6ea02527cbc5d233e92e8d78d1b99",
+    "source": "github.com/redis/redis"
+  },
+  "minio": {
+    "version": "RELEASE.2025-04-22T22-12-26Z",
+    "url": "https://github.com/minio/minio/archive/refs/tags/RELEASE.2025-04-22T22-12-26Z.tar.gz",
+    "sha256": "1a63209927b9d1fb239b2a776b7b01d1902eff19379a108f4bc7005edcc0968c",
+    "source": "github.com/minio/minio",
+    "commit": "0d7408fc9969caf07de6a8c3a84f9fbb10a6739e",
+    "build": "GOMAXPROCS=2 go build -buildvcs=false -p 2 -o minio .",
+    "goVersion": "go1.27.3"
+  }
+}
